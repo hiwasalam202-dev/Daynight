@@ -1,0 +1,612 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moments</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+:root {
+  --green:#254b3c;
+  --light:#e8f0e9;
+  --cream:#f8f8f3;
+  --text:#202820;
+  --muted:#858b83;
+  --white:#fff;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;background:var(--cream);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif
+}
+header{
+  height:65px;padding:0 20px;background:white;
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid #eee;position:sticky;top:0;z-index:5
+}
+.logo{font:27px Georgia,serif;color:var(--green);letter-spacing:-1px}
+.avatar{
+  width:38px;height:38px;border-radius:50%;background:var(--light);
+  color:var(--green);display:grid;place-items:center;font-weight:700
+}
+main{max-width:650px;margin:auto;padding:20px 15px 100px}
+.page{display:none}
+.page.active{display:block}
+.welcome{margin:10px 0 22px}
+.welcome h1{font:500 30px Georgia,serif;margin:0 0 5px}
+.welcome p{color:var(--muted);margin:0;font-size:14px}
+.section-title{font-size:17px;margin:25px 0 13px;font-weight:650}
+.panel,.post,.create-card{
+  background:white;border:1px solid #eee;border-radius:18px;
+  padding:16px;margin-bottom:15px
+}
+.field{
+  width:100%;padding:13px;margin:7px 0 14px;
+  border:1px solid #e5e8e1;border-radius:11px;
+  background:#fafbf8;font:inherit
+}
+textarea.field{min-height:90px;resize:vertical}
+.primary{
+  background:var(--green);color:white;border:0;
+  border-radius:12px;padding:13px 18px;font-weight:600
+}
+.secondary{
+  background:var(--light);color:var(--green);border:0;
+  border-radius:12px;padding:12px 16px
+}
+button{font:inherit;cursor:pointer}
+.post-head{display:flex;align-items:center;gap:10px}
+.post-name{font-weight:650;font-size:14px}
+.post-time{font-size:12px;color:var(--muted);margin-top:3px}
+.post-text{font-size:14px;line-height:1.5;margin:14px 0;white-space:pre-wrap}
+.post-media{
+  width:100%;max-height:430px;object-fit:contain;
+  background:#f1f1ed;border-radius:13px;display:block
+}
+.post-actions{
+  display:flex;justify-content:space-between;align-items:center;
+  padding-top:13px;margin-top:12px;border-top:1px solid #eee
+}
+.post-actions button{border:0;background:none;color:#606960;font-size:13px}
+.delete{color:#b45b52!important}
+.bottom-nav{
+  position:fixed;bottom:0;left:0;right:0;height:70px;
+  background:rgba(255,255,255,.97);border-top:1px solid #eaece6;
+  display:flex;justify-content:space-around;align-items:center;
+  z-index:10;padding-bottom:env(safe-area-inset-bottom)
+}
+.nav-btn{
+  border:0;background:none;color:#92988f;display:flex;
+  flex-direction:column;align-items:center;gap:4px;
+  font-size:10px;min-width:55px
+}
+.nav-btn span{font-size:21px}
+.nav-btn.active{color:var(--green);font-weight:700}
+.empty{text-align:center;color:var(--muted);padding:30px 10px;font-size:14px}
+.hidden{display:none!important}
+.status{font-size:13px;color:var(--muted);margin-top:12px;line-height:1.5}
+.auth-wrap{max-width:430px;margin:55px auto;padding:20px}
+.auth-wrap h1{font:36px Georgia,serif;color:var(--green)}
+.auth-wrap .panel{padding:22px}
+.link-btn{border:0;background:none;color:var(--green);text-decoration:underline;padding:10px}
+@media(min-width:700px){main{padding-top:30px}}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="logo">moments.</div>
+  <div class="avatar" id="headerAvatar">M</div>
+</header>
+
+<div id="authScreen" class="auth-wrap hidden">
+  <h1>moments.</h1>
+  <p style="color:#858b83">A little place for your memories.</p>
+
+  <div class="panel">
+    <h2 id="authTitle">Welcome back</h2>
+    <input class="field" id="email" type="email" placeholder="Email address">
+    <input class="field" id="password" type="password" placeholder="Password">
+    <input class="field hidden" id="signupName" placeholder="Your display name">
+
+    <button class="primary" id="authButton" style="width:100%" onclick="handleAuth()">Log in</button>
+    <button class="link-btn" id="authSwitch" onclick="toggleAuth()">Create an account</button>
+    <p class="status" id="authStatus"></p>
+  </div>
+</div>
+
+<main id="app" class="hidden">
+
+  <section class="page active" id="homePage">
+    <div class="welcome">
+      <h1>Your little corner.</h1>
+      <p>Good moments are worth keeping.</p>
+    </div>
+
+    <div class="section-title">Share a moment</div>
+    <div class="create-card">
+      <input class="field" id="quickText" placeholder="What are you remembering?">
+      <button class="secondary" onclick="showPage('create')">＋ Create a post</button>
+    </div>
+
+    <div class="section-title">Your feed</div>
+    <div id="feed"><div class="empty">Loading moments...</div></div>
+  </section>
+
+  <section class="page" id="explorePage">
+    <div class="welcome">
+      <h1>Explore</h1>
+      <p>Public moments shared by people.</p>
+    </div>
+    <div id="exploreFeed"></div>
+  </section>
+
+  <section class="page" id="createPage">
+    <div class="welcome">
+      <h1>New moment</h1>
+      <p>Keep something worth remembering.</p>
+    </div>
+
+    <div class="panel">
+      <label>Write something</label>
+      <textarea class="field" id="postText" placeholder="Write a little something..."></textarea>
+
+      <label>Add a photo or video</label>
+      <input class="field" id="mediaInput" type="file" accept="image/*,video/*">
+
+      <label>Who can see this?</label>
+      <select class="field" id="visibility">
+        <option value="public">Everyone (public)</option>
+        <option value="private">Only me (private)</option>
+      </select>
+
+      <button class="primary" id="shareButton" onclick="createPost()">Share moment</button>
+      <p class="status" id="postStatus"></p>
+    </div>
+  </section>
+
+  <section class="page" id="chatsPage">
+    <div class="welcome">
+      <h1>Your people</h1>
+      <p>Friends and group conversations.</p>
+    </div>
+    <div class="panel">
+      <h3>Coming next</h3>
+      <p style="color:#858b83;font-size:14px">
+        Friend requests, group conversations and private sharing are planned for the next update.
+      </p>
+    </div>
+  </section>
+
+  <section class="page" id="profilePage">
+    <div class="welcome">
+      <h1>Your profile</h1>
+      <p>Your moments, all in one place.</p>
+    </div>
+    <div class="panel">
+      <div class="avatar" id="profileAvatar" style="width:65px;height:65px;font-size:24px">M</div>
+      <h2 id="profileName">My profile</h2>
+      <input class="field" id="nameInput" placeholder="Your display name">
+      <button class="primary" onclick="saveProfile()">Save profile</button>
+      <button class="secondary" style="margin-left:6px" onclick="logOut()">Log out</button>
+      <p class="status" id="profileStatus"></p>
+    </div>
+    <div class="section-title">Your moments</div>
+    <div id="myPosts"></div>
+  </section>
+
+</main>
+
+<nav class="bottom-nav hidden" id="bottomNav">
+  <button class="nav-btn active" onclick="showPage('home')"><span>⌂</span>Home</button>
+  <button class="nav-btn" onclick="showPage('explore')"><span>⌕</span>Explore</button>
+  <button class="nav-btn" onclick="showPage('create')"><span>＋</span>Create</button>
+  <button class="nav-btn" onclick="showPage('chats')"><span>♡</span>Chats</button>
+  <button class="nav-btn" onclick="showPage('profile')"><span>◉</span>Profile</button>
+</nav>
+
+<script>
+const SUPABASE_URL = "https://tbvsllxzjsnbcdyzaysl.supabase.co";
+const SUPABASE_KEY = "sb_publishable_uIl8af-TEYj0sjZKAgFa4w_DnGDOnzf";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser = null;
+let currentProfile = null;
+let isSignup = false;
+
+function message(id, text) {
+  document.getElementById(id).textContent = text;
+}
+
+function toggleAuth() {
+  isSignup = !isSignup;
+  document.getElementById("authTitle").textContent =
+    isSignup ? "Create your account" : "Welcome back";
+  document.getElementById("authButton").textContent =
+    isSignup ? "Create account" : "Log in";
+  document.getElementById("authSwitch").textContent =
+    isSignup ? "Already have an account? Log in" : "Create an account";
+  document.getElementById("signupName").classList.toggle("hidden", !isSignup);
+  message("authStatus", "");
+}
+
+async function handleAuth() {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+  const name = document.getElementById("signupName").value.trim();
+
+  if (!email || !password) {
+    message("authStatus", "Enter your email and password.");
+    return;
+  }
+  if (isSignup && !name) {
+    message("authStatus", "Enter a display name.");
+    return;
+  }
+
+  const button = document.getElementById("authButton");
+  button.disabled = true;
+  message("authStatus", "Please wait...");
+
+  try {
+    if (isSignup) {
+      const { data, error } = await db.auth.signUp({
+        email, password,
+        options: { data: { display_name: name } }
+      });
+      if (error) throw error;
+
+      if (data.user && data.session) {
+        await ensureProfile(data.user, name);
+        await startApp();
+      } else {
+        message("authStatus", "Account created! Check your email to confirm, then log in.");
+      }
+    } else {
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      await startApp();
+    }
+  } catch (error) {
+    message("authStatus", error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function ensureProfile(user, name) {
+  const displayName = name || user.user_metadata?.display_name || "New user";
+  const { error } = await db.from("moments_profiles").upsert({
+    id: user.id,
+    display_name: displayName
+  }, { onConflict: "id" });
+
+  if (error) throw error;
+}
+
+async function startApp() {
+  const { data: { user }, error } = await db.auth.getUser();
+  if (error || !user) return showAuth();
+
+  currentUser = user;
+
+  let result = await db.from("moments_profiles")
+    .select("*").eq("id", user.id).maybeSingle();
+
+  if (result.error) throw result.error;
+
+  if (!result.data) {
+    await ensureProfile(user);
+    result = await db.from("moments_profiles")
+      .select("*").eq("id", user.id).single();
+  }
+
+  currentProfile = result.data;
+  document.getElementById("authScreen").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  document.getElementById("bottomNav").classList.remove("hidden");
+
+  updateProfileDisplay();
+  await loadPosts();
+}
+
+function showAuth() {
+  document.getElementById("authScreen").classList.remove("hidden");
+  document.getElementById("app").classList.add("hidden");
+  document.getElementById("bottomNav").classList.add("hidden");
+}
+
+function updateProfileDisplay() {
+  const name = currentProfile?.display_name || "Me";
+  const first = name.charAt(0).toUpperCase();
+
+  document.getElementById("profileName").textContent = name;
+  document.getElementById("nameInput").value = name;
+  document.getElementById("headerAvatar").textContent = first;
+  document.getElementById("profileAvatar").textContent = first;
+}
+
+async function saveProfile() {
+  const name = document.getElementById("nameInput").value.trim();
+  if (!name) return message("profileStatus", "Enter a display name.");
+
+  const { data, error } = await db.from("moments_profiles")
+    .update({ display_name: name })
+    .eq("id", currentUser.id)
+    .select().single();
+
+  if (error) return message("profileStatus", error.message);
+
+  currentProfile = data;
+  updateProfileDisplay();
+  message("profileStatus", "Profile updated!");
+  await loadPosts();
+}
+
+async function createPost() {
+  const caption = document.getElementById("postText").value.trim();
+  const file = document.getElementById("mediaInput").files[0];
+  const visibility = document.getElementById("visibility").value;
+  const button = document.getElementById("shareButton");
+
+  if (!caption && !file) {
+    return message("postStatus", "Write something or choose a photo/video.");
+  }
+
+  if (file && file.size > 50 * 1024 * 1024) {
+    return message("postStatus", "That file is too large. Please choose one under 50 MB.");
+  }
+
+  button.disabled = true;
+  message("postStatus", "Uploading your moment...");
+
+  let mediaPath = null;
+  let mediaType = null;
+
+  try {
+    if (file) {
+      const extension = file.name.split(".").pop().replace(/[^a-zA-Z0-9]/g, "");
+      mediaPath = currentUser.id + "/" + crypto.randomUUID() + "." + extension;
+      mediaType = file.type;
+
+      const { error: uploadError } = await db.storage
+        .from("moments-media")
+        .upload(mediaPath, file, {
+          contentType: file.type,
+          upsert: false
+        });
+
+      if (uploadError) throw uploadError;
+    }
+
+    const { error } = await db.from("moments_posts").insert({
+      user_id: currentUser.id,
+      caption: caption,
+      media_url: mediaPath,
+      media_type: mediaType,
+      visibility: visibility
+    });
+
+    if (error) {
+      if (mediaPath) await db.storage.from("moments-media").remove([mediaPath]);
+      throw error;
+    }
+
+    document.getElementById("postText").value = "";
+    document.getElementById("mediaInput").value = "";
+    message("postStatus", "Your moment has been shared!");
+    await loadPosts();
+    showPage("home");
+  } catch (error) {
+    message("postStatus", error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadPosts() {
+  const feed = document.getElementById("feed");
+  const explore = document.getElementById("exploreFeed");
+  const mine = document.getElementById("myPosts");
+
+  feed.innerHTML = '<div class="empty">Loading...</div>';
+  explore.innerHTML = "";
+  mine.innerHTML = "";
+
+  const { data, error } = await db.from("moments_posts")
+    .select("*").order("created_at", { ascending: false });
+
+  if (error) {
+    feed.innerHTML = '<div class="empty">Could not load posts: ' +
+      escapeHTML(error.message) + '</div>';
+    return;
+  }
+
+  feed.innerHTML = "";
+  explore.innerHTML = "";
+  mine.innerHTML = "";
+
+  if (!data.length) {
+    feed.innerHTML = '<div class="empty">Your first memory starts here ✦</div>';
+    explore.innerHTML = '<div class="empty">No public moments yet.</div>';
+    mine.innerHTML = '<div class="empty">You have not posted yet.</div>';
+    return;
+  }
+
+  for (const post of data) {
+    const { data: profile } = await db.from("moments_profiles")
+      .select("display_name").eq("id", post.user_id).maybeSingle();
+
+    let mediaURL = null;
+    if (post.media_url) {
+      const { data: signed, error: mediaError } = await db.storage
+        .from("moments-media")
+        .createSignedUrl(post.media_url, 3600);
+
+      if (!mediaError) mediaURL = signed.signedUrl;
+    }
+
+    const card = buildPostCard(post, profile?.display_name || "Moments user", mediaURL);
+
+    if (post.visibility === "public" || post.user_id === currentUser.id) {
+      feed.append(card.cloneNode(true));
+    }
+    if (post.visibility === "public") {
+      explore.append(card.cloneNode(true));
+    }
+    if (post.user_id === currentUser.id) {
+      mine.append(card.cloneNode(true));
+    }
+  }
+
+  if (!feed.children.length) feed.innerHTML = '<div class="empty">No moments to show.</div>';
+  if (!explore.children.length) explore.innerHTML = '<div class="empty">No public moments yet.</div>';
+  if (!mine.children.length) mine.innerHTML = '<div class="empty">You have not posted yet.</div>';
+}
+
+function buildPostCard(post, name, mediaURL) {
+  const card = document.createElement("article");
+  card.className = "post";
+
+  const head = document.createElement("div");
+  head.className = "post-head";
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  avatar.textContent = name.charAt(0).toUpperCase();
+
+  const info = document.createElement("div");
+  const author = document.createElement("div");
+  author.className = "post-name";
+  author.textContent = name;
+
+  const time = document.createElement("div");
+  time.className = "post-time";
+  time.textContent = new Date(post.created_at).toLocaleString() +
+    " · " + post.visibility;
+
+  info.append(author, time);
+  head.append(avatar, info);
+  card.append(head);
+
+  if (post.caption) {
+    const caption = document.createElement("div");
+    caption.className = "post-text";
+    caption.textContent = post.caption;
+    card.append(caption);
+  }
+
+  if (mediaURL) {
+    let media;
+    if (post.media_type?.startsWith("video/")) {
+      media = document.createElement("video");
+      media.controls = true;
+    } else {
+      media = document.createElement("img");
+      media.alt = "Shared moment";
+    }
+    media.className = "post-media";
+    media.src = mediaURL;
+    card.append(media);
+  }
+
+  if (post.user_id === currentUser.id) {
+    const actions = document.createElement("div");
+    actions.className = "post-actions";
+
+    const label = document.createElement("span");
+    label.className = "post-time";
+    label.textContent = "Your post";
+
+    const del = document.createElement("button");
+    del.className = "delete";
+    del.textContent = "Delete";
+    del.onclick = () => deletePost(post);
+
+    actions.append(label, del);
+    card.append(actions);
+  }
+
+  return card;
+}
+
+async function deletePost(post) {
+  if (!confirm("Are you sure you want to delete this moment?")) return;
+
+  const { error } = await db.from("moments_posts")
+    .delete().eq("id", post.id);
+
+  if (error) {
+    alert(error.message);
+    return;
+  }
+
+  if (post.media_url) {
+    await db.storage.from("moments-media").remove([post.media_url]);
+  }
+
+  await loadPosts();
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, c => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;",
+    '"':"&quot;", "'":"&#39;"
+  })[c]);
+}
+
+function showPage(page) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.getElementById(page + "Page").classList.add("active");
+
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+  const index = ["home","explore","create","chats","profile"].indexOf(page);
+  document.querySelectorAll(".nav-btn")[index].classList.add("active");
+
+  if (page === "home" || page === "explore" || page === "profile") {
+    loadPosts();
+  }
+
+  if (page === "create") {
+    const quick = document.getElementById("quickText");
+    if (quick.value.trim()) {
+      document.getElementById("postText").value = quick.value;
+      quick.value = "";
+    }
+  }
+}
+
+async function logOut() {
+  await db.auth.signOut();
+  currentUser = null;
+  currentProfile = null;
+  showAuth();
+}
+
+async function init() {
+  showAuth();
+
+  const { data: { session } } = await db.auth.getSession();
+  if (session) {
+    try {
+      await startApp();
+    } catch (error) {
+      alert("Could not start Moments: " + error.message);
+    }
+  }
+}
+
+db.auth.onAuthStateChange((event, session) => {
+  if (event === "SIGNED_OUT") showAuth();
+});
+
+init();
+</script>
+
+</body>
+</html>
