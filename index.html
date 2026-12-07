@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moments</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--green:#254b3c;--light:#e8f0e9;--cream:#f8f8f3;--text:#202820;--muted:#858b83}
+*{box-sizing:border-box}
+body{margin:0;background:var(--cream);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{height:65px;padding:0 20px;background:white;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #eee;position:sticky;top:0;z-index:5}
+.logo{font:27px Georgia,serif;color:var(--green);letter-spacing:-1px}
+.avatar{width:38px;height:38px;border-radius:50%;background:var(--light);color:var(--green);display:grid;place-items:center;font-weight:700;flex-shrink:0}
+main{max-width:650px;margin:auto;padding:20px 15px 100px}
+.page{display:none}.page.active{display:block}
+.welcome{margin:10px 0 22px}.welcome h1{font:500 30px Georgia,serif;margin:0 0 5px}.welcome p{color:var(--muted);margin:0;font-size:14px}
+.section-title{font-size:17px;margin:25px 0 13px;font-weight:650}
+.panel,.post,.create-card{background:white;border:1px solid #eee;border-radius:18px;padding:16px;margin-bottom:15px}
+.field{width:100%;padding:13px;margin:7px 0 14px;border:1px solid #e5e8e1;border-radius:11px;background:#fafbf8;font:inherit}
+textarea.field{min-height:90px;resize:vertical}
+button{font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
+.primary,.secondary,.danger{border:0;border-radius:12px;padding:12px 16px}
+.primary{background:var(--green);color:white;font-weight:600}.secondary{background:var(--light);color:var(--green)}.danger{background:#f8e9e7;color:#a64e46}
+.post-head{display:flex;align-items:center;gap:10px}.post-name{font-weight:650;font-size:14px}.post-time{font-size:12px;color:var(--muted);margin-top:3px}
+.post-text{font-size:14px;line-height:1.5;margin:14px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.post-media{width:100%;max-height:430px;object-fit:contain;background:#f1f1ed;border-radius:13px;display:block}
+.post-actions{display:flex;justify-content:space-between;align-items:center;padding-top:13px;margin-top:12px;border-top:1px solid #eee}
+.post-actions button{border:0;background:none;color:#606960;font-size:13px}.delete{color:#b45b52!important}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;height:70px;background:rgba(255,255,255,.97);border-top:1px solid #eaece6;display:flex;justify-content:space-around;align-items:center;z-index:10;padding-bottom:env(safe-area-inset-bottom)}
+.nav-btn{border:0;background:none;color:#92988f;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;min-width:55px}
+.nav-btn span{font-size:21px}.nav-btn.active{color:var(--green);font-weight:700}
+.empty{text-align:center;color:var(--muted);padding:25px 10px;font-size:14px}.hidden{display:none!important}
+.status{font-size:13px;color:var(--muted);margin-top:12px;line-height:1.5}
+.auth-wrap{max-width:430px;margin:55px auto;padding:20px}.auth-wrap h1{font:36px Georgia,serif;color:var(--green)}.auth-wrap .panel{padding:22px}
+.link-btn{border:0;background:none;color:var(--green);text-decoration:underline;padding:10px}
+.people-card{background:white;border:1px solid #eee;border-radius:16px;padding:14px;margin-bottom:10px;display:flex;align-items:center;gap:11px}
+.people-info{flex:1;min-width:0}.people-name{font-weight:650;font-size:14px;overflow-wrap:anywhere}.people-username{font-size:12px;color:var(--muted);margin-top:4px}
+.people-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}.people-actions button{font-size:12px;padding:9px 11px}
+.people-section{margin-top:25px}.people-section h2{font-size:16px;margin:0 0 12px}
+.username-note{font-size:12px;color:var(--muted);line-height:1.5}.request-count{background:#e8f0e9;color:#254b3c;border-radius:20px;padding:3px 7px;font-size:10px;margin-left:3px}
+.chat-message{padding:11px 12px;margin:8px 0;border-radius:13px;max-width:86%;overflow-wrap:anywhere}
+.chat-message.mine{margin-left:auto;background:#e8f0e9;color:#254b3c}.chat-message.theirs{background:#f0f1ec;color:#202820}
+.chat-meta{font-size:11px;font-weight:700;margin-bottom:5px}.chat-time{font-size:10px;opacity:.65;margin-top:7px}
+.chat-compose{display:flex;gap:8px;align-items:center;margin-top:12px}.chat-compose .field{margin:0;min-width:0;flex:1}
+.chat-top{display:flex;align-items:center;gap:10px;margin-bottom:12px}.chat-top h3{margin:0;flex:1}
+@media(min-width:700px){main{padding-top:30px}}
+</style>
+</head>
+<body>
+<header><div class="logo">moments.</div><div class="avatar" id="headerAvatar">M</div></header>
+
+<div id="authScreen" class="auth-wrap hidden">
+  <h1>moments.</h1><p style="color:#858b83">A little place for your memories.</p>
+  <div class="panel">
+    <h2 id="authTitle">Welcome back</h2>
+    <input class="field" id="email" type="email" placeholder="Email address">
+    <input class="field" id="password" type="password" placeholder="Password">
+    <input class="field hidden" id="signupName" placeholder="Your display name">
+    <button class="primary" id="authButton" style="width:100%" onclick="handleAuth()">Log in</button>
+    <button class="link-btn" id="authSwitch" onclick="toggleAuth()">Create an account</button>
+    <p class="status" id="authStatus"></p>
+  </div>
+</div>
+
+<main id="app" class="hidden">
+<section class="page active" id="homePage">
+  <div class="welcome"><h1>Your little corner.</h1><p>Good moments are worth keeping.</p></div>
+  <div class="section-title">Share a moment</div>
+  <div class="create-card"><input class="field" id="quickText" placeholder="What are you remembering?"><button class="secondary" onclick="showPage('create')">＋ Create a post</button></div>
+  <div class="section-title">Your feed</div>
+  <div id="feed"><div class="empty">Loading moments...</div></div>
+</section>
+
+<section class="page" id="explorePage">
+  <div class="welcome"><h1>Explore</h1><p>Public moments shared by people.</p></div>
+  <div id="exploreFeed"></div>
+</section>
+
+<section class="page" id="createPage">
+  <div class="welcome"><h1>New moment</h1><p>Keep something worth remembering.</p></div>
+  <div class="panel">
+    <label>Write something</label>
+    <textarea class="field" id="postText" placeholder="Write a little something..."></textarea>
+    <label>Add a photo or video</label>
+    <input class="field" id="mediaInput" type="file" accept="image/*,video/*">
+    <label>Who can see this?</label>
+    <select class="field" id="visibility">
+      <option value="public">Everyone (public)</option>
+      <option value="private">Only me (private)</option>
+    </select>
+    <button class="primary" id="shareButton" onclick="createPost()">Share moment</button>
+    <p class="status" id="postStatus"></p>
+  </div>
+</section>
+
+<section class="page" id="chatsPage">
+  <div class="welcome"><h1>Your people</h1><p>Find friends and keep your people close.</p></div>
+  <div class="panel">
+    <h3 style="margin-top:0">Find someone</h3>
+    <p class="username-note">Search using their exact username or part of it.</p>
+    <input class="field" id="friendSearch" placeholder="Search username...">
+    <button class="primary" onclick="searchPeople()">Search</button>
+    <div id="searchResults" style="margin-top:15px"></div>
+    <p class="status" id="searchStatus"></p>
+  </div>
+  <div class="people-section">
+    <h2>Friend requests <span id="requestBadge" class="request-count hidden"></span></h2>
+    <div id="incomingRequests"></div>
+  </div>
+  <div class="people-section"><h2>Sent requests</h2><div id="outgoingRequests"></div></div>
+  <div class="people-section"><h2>Your friends</h2><div id="friendsList"></div></div>
+  <div class="people-section">
+    <h2>Conversations</h2>
+    <div class="panel">
+      <button class="primary" onclick="createGroup()">＋ Create group</button>
+      <div id="conversationList" style="margin-top:15px"><div class="empty">Your conversations will appear here.</div></div>
+    </div>
+    <div id="chatWindow" class="panel hidden">
+      <div class="chat-top">
+        <button class="secondary" onclick="closeChat()">← Back</button>
+        <h3 id="chatTitle">Conversation</h3>
+      </div>
+      <div id="messagesList" style="min-height:150px;max-height:420px;overflow-y:auto"></div>
+      <div class="chat-compose">
+        <input class="field" id="messageInput" placeholder="Write a message..." maxlength="4000">
+        <button class="primary" id="sendMessageButton" onclick="sendMessage()">Send</button>
+      </div>
+      <p class="status" id="chatStatus"></p>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="profilePage">
+  <div class="welcome"><h1>Your profile</h1><p>Your moments, all in one place.</p></div>
+  <div class="panel">
+    <div class="avatar" id="profileAvatar" style="width:65px;height:65px;font-size:24px">M</div>
+    <h2 id="profileName">My profile</h2>
+    <label>Display name</label>
+    <input class="field" id="nameInput" placeholder="Your display name">
+    <label>Username</label>
+    <input class="field" id="usernameInput" placeholder="Choose a username">
+    <p class="username-note">Your username must be 3–20 characters. Use lowercase letters, numbers and underscores.</p>
+    <button class="primary" onclick="saveProfile()">Save profile</button>
+    <button class="secondary" style="margin-left:6px" onclick="logOut()">Log out</button>
+    <p class="status" id="profileStatus"></p>
+  </div>
+  <div class="section-title">Your moments</div>
+  <div id="myPosts"></div>
+</section>
+</main>
+
+<nav class="bottom-nav hidden" id="bottomNav">
+  <button class="nav-btn active" onclick="showPage('home')"><span>⌂</span>Home</button>
+  <button class="nav-btn" onclick="showPage('explore')"><span>⌕</span>Explore</button>
+  <button class="nav-btn" onclick="showPage('create')"><span>＋</span>Create</button>
+  <button class="nav-btn" onclick="showPage('chats')"><span>♡</span>People</button>
+  <button class="nav-btn" onclick="showPage('profile')"><span>◉</span>Profile</button>
+</nav>
+
+<script>
+const SUPABASE_URL = "https://ehxdmlcximdudczfciuz.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Yzrc4y2QVOXtBzXTfvApdA_rK4xoA5u";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let currentUser=null,currentProfile=null,isSignup=false;
+let activeConversation=null,messageSubscription=null;
+
+function message(id,text){document.getElementById(id).textContent=text}
+
+function toggleAuth(){
+  isSignup=!isSignup;
+  document.getElementById("authTitle").textContent=isSignup?"Create your account":"Welcome back";
+  document.getElementById("authButton").textContent=isSignup?"Create account":"Log in";
+  document.getElementById("authSwitch").textContent=isSignup?"Already have an account? Log in":"Create an account";
+  document.getElementById("signupName").classList.toggle("hidden",!isSignup);
+  message("authStatus","");
+}
+
+async function handleAuth(){
+  const email=document.getElementById("email").value.trim();
+  const password=document.getElementById("password").value;
+  const name=document.getElementById("signupName").value.trim();
+  const button=document.getElementById("authButton");
+  if(!email||!password)return message("authStatus","Enter your email and password.");
+  if(isSignup&&!name)return message("authStatus","Enter a display name.");
+  button.disabled=true;message("authStatus","Please wait...");
+  try{
+    if(isSignup){
+      const {data,error}=await db.auth.signUp({email,password,options:{data:{display_name:name}}});
+      if(error)throw error;
+      if(data.user&&data.session){await ensureProfile(data.user,name);await startApp()}
+      else message("authStatus","Account created! Check your email to confirm, then log in.");
+    }else{
+      const {error}=await db.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      await startApp();
+    }
+  }catch(error){message("authStatus",error.message)}
+  finally{button.disabled=false}
+}
+
+async function ensureProfile(user,name){
+  const displayName=name||user.user_metadata?.display_name||"New user";
+  const {error}=await db.from("moments_profiles").upsert({id:user.id,display_name:displayName},{onConflict:"id"});
+  if(error)throw error;
+}
+
+async function startApp(){
+  const {data:{user},error}=await db.auth.getUser();
+  if(error||!user)return showAuth();
+  currentUser=user;
+  let result=await db.from("moments_profiles").select("*").eq("id",user.id).maybeSingle();
+  if(result.error)throw result.error;
+  if(!result.data){
+    await ensureProfile(user);
+    result=await db.from("moments_profiles").select("*").eq("id",user.id).single();
+  }
+  if(result.error)throw result.error;
+  currentProfile=result.data;
+  document.getElementById("authScreen").classList.add("hidden");
+  document.getElementById("app").classList.remove("hidden");
+  document.getElementById("bottomNav").classList.remove("hidden");
+  updateProfileDisplay();
+  await loadPosts();
+  await loadPeople();
+  await loadConversations();
+}
+
+function showAuth(){
+  document.getElementById("authScreen").classList.remove("hidden");
+  document.getElementById("app").classList.add("hidden");
+  document.getElementById("bottomNav").classList.add("hidden");
+}
+
+function updateProfileDisplay(){
+  const name=currentProfile?.display_name||"Me";
+  const first=name.charAt(0).toUpperCase();
+  document.getElementById("profileName").textContent=name;
+  document.getElementById("nameInput").value=name;
+  document.getElementById("usernameInput").value=currentProfile?.username||"";
+  document.getElementById("headerAvatar").textContent=first;
+  document.getElementById("profileAvatar").textContent=first;
+}
+
+async function saveProfile(){
+  const name=document.getElementById("nameInput").value.trim();
+  const username=document.getElementById("usernameInput").value.trim().toLowerCase();
+  if(!name)return message("profileStatus","Enter a display name.");
+  if(username&&!/^[a-z0-9_]{3,20}$/.test(username))return message("profileStatus","Username must be 3–20 characters and use lowercase letters or numbers.");
+  const {data,error}=await db.from("moments_profiles").update({display_name:name,username:username||null}).eq("id",currentUser.id).select().single();
+  if(error){
+    if(error.code==="23505")return message("profileStatus","That username is already taken.");
+    return message("profileStatus",error.message);
+  }
+  currentProfile=data;updateProfileDisplay();message("profileStatus","Profile updated!");await loadPosts();
+}
+
+async function createPost(){
+  const caption=document.getElementById("postText").value.trim();
+  const file=document.getElementById("mediaInput").files[0];
+  const visibility=document.getElementById("visibility").value;
+  const button=document.getElementById("shareButton");
+  if(!caption&&!file)return message("postStatus","Write something or choose a photo/video.");
+  if(file&&file.size>50*1024*1024)return message("postStatus","Choose a file under 50 MB.");
+  button.disabled=true;message("postStatus","Uploading your moment...");
+  let mediaPath=null,mediaType=null;
+  try{
+    if(file){
+      const extension=file.name.split(".").pop().replace(/[^a-zA-Z0-9]/g,"");
+      mediaPath=currentUser.id+"/"+crypto.randomUUID()+"."+extension;
+      mediaType=file.type;
+      const {error:uploadError}=await db.storage.from("moments-media").upload(mediaPath,file,{contentType:file.type,upsert:false});
+      if(uploadError)throw uploadError;
+    }
+    const {error}=await db.from("moments_posts").insert({user_id:currentUser.id,caption,media_url:mediaPath,media_type:mediaType,visibility});
+    if(error){
+      if(mediaPath)await db.storage.from("moments-media").remove([mediaPath]);
+      throw error;
+    }
+    document.getElementById("postText").value="";
+    document.getElementById("mediaInput").value="";
+    message("postStatus","Your moment has been shared!");
+    await loadPosts();showPage("home");
+  }catch(error){message("postStatus",error.message)}
+  finally{button.disabled=false}
+}async function loadPosts(){
+  const feed=document.getElementById("feed");
+  const explore=document.getElementById("exploreFeed");
+  const mine=document.getElementById("myPosts");
+  feed.innerHTML='<div class="empty">Loading...</div>';
+  explore.innerHTML="";mine.innerHTML="";
+  const {data,error}=await db.from("moments_posts").select("*").order("created_at",{ascending:false});
+  if(error){feed.innerHTML='<div class="empty">Could not load posts: '+escapeHTML(error.message)+'</div>';return}
+  feed.innerHTML="";explore.innerHTML="";mine.innerHTML="";
+  if(!data||!data.length){
+    feed.innerHTML='<div class="empty">Your first memory starts here ✦</div>';
+    explore.innerHTML='<div class="empty">No public moments yet.</div>';
+    mine.innerHTML='<div class="empty">You have not posted yet.</div>';return;
+  }
+  for(const post of data){
+    const {data:profile}=await db.from("moments_profiles").select("display_name").eq("id",post.user_id).maybeSingle();
+    let mediaURL=null;
+    if(post.media_url){
+      const {data:signed,error:mediaError}=await db.storage.from("moments-media").createSignedUrl(post.media_url,3600);
+      if(!mediaError)mediaURL=signed.signedUrl;
+    }
+    const name=profile?.display_name||"Moments user";
+    if(post.visibility==="public"||post.user_id===currentUser.id)feed.append(buildPostCard(post,name,mediaURL));
+    if(post.visibility==="public")explore.append(buildPostCard(post,name,mediaURL));
+    if(post.user_id===currentUser.id)mine.append(buildPostCard(post,name,mediaURL));
+  }
+  if(!feed.children.length)feed.innerHTML='<div class="empty">No moments to show.</div>';
+  if(!explore.children.length)explore.innerHTML='<div class="empty">No public moments yet.</div>';
+  if(!mine.children.length)mine.innerHTML='<div class="empty">You have not posted yet.</div>';
+}
+
+function buildPostCard(post,name,mediaURL){
+  const card=document.createElement("article");card.className="post";
+  const head=document.createElement("div");head.className="post-head";
+  const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=name.charAt(0).toUpperCase();
+  const info=document.createElement("div"),author=document.createElement("div");
+  author.className="post-name";author.textContent=name;
+  const time=document.createElement("div");time.className="post-time";
+  time.textContent=new Date(post.created_at).toLocaleString()+" · "+post.visibility;
+  info.append(author,time);head.append(avatar,info);card.append(head);
+  if(post.caption){
+    const caption=document.createElement("div");caption.className="post-text";
+    caption.textContent=post.caption;card.append(caption);
+  }
+  if(mediaURL){
+    let media;
+    if(post.media_type?.startsWith("video/")){
+      media=document.createElement("video");media.controls=true;media.playsInline=true;
+    }else{
+      media=document.createElement("img");media.alt="Shared moment";
+    }
+    media.className="post-media";media.src=mediaURL;card.append(media);
+  }else if(post.media_url){
+    const note=document.createElement("div");note.className="empty";
+    note.textContent="Media could not be loaded.";card.append(note);
+  }
+  if(post.user_id===currentUser.id){
+    const actions=document.createElement("div");actions.className="post-actions";
+    const label=document.createElement("span");label.className="post-time";label.textContent="Your post";
+    const del=document.createElement("button");del.className="delete";del.textContent="Delete";
+    del.onclick=()=>deletePost(post);actions.append(label,del);card.append(actions);
+  }
+  return card;
+}
+
+async function deletePost(post){
+  if(!confirm("Are you sure you want to delete this moment?"))return;
+  const {error}=await db.from("moments_posts").delete().eq("id",post.id);
+  if(error){alert(error.message);return}
+  if(post.media_url){
+    const {error:storageError}=await db.storage.from("moments-media").remove([post.media_url]);
+    if(storageError)alert("Post deleted, but media cleanup failed: "+storageError.message);
+  }
+  await loadPosts();
+}
+
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+/* FRIENDS */
+function makePeopleCard(profile){
+  const card=document.createElement("div");card.className="people-card";
+  const avatar=document.createElement("div");avatar.className="avatar";
+  avatar.textContent=(profile.display_name||"M").charAt(0).toUpperCase();
+  const info=document.createElement("div");info.className="people-info";
+  const name=document.createElement("div");name.className="people-name";
+  name.textContent=profile.display_name||"Moments user";
+  const username=document.createElement("div");username.className="people-username";
+  username.textContent=profile.username?"@"+profile.username:"No username yet";
+  info.append(name,username);card.append(avatar,info);
+  return {card,info};
+}
+
+async function searchPeople(){
+  const term=document.getElementById("friendSearch").value.trim().toLowerCase();
+  const results=document.getElementById("searchResults");
+  if(!term){results.innerHTML="";return message("searchStatus","Enter a username to search.");}
+  message("searchStatus","Searching...");
+  const {data,error}=await db.from("moments_profiles").select("id,display_name,username").ilike("username","%"+term+"%").neq("id",currentUser.id).limit(20);
+  if(error)return message("searchStatus",error.message);
+  results.innerHTML="";
+  if(!data.length){message("searchStatus","No users found.");return;}
+  message("searchStatus","");
+  for(const person of data){
+    const {card}=makePeopleCard(person);
+    const actions=document.createElement("div");actions.className="people-actions";
+    const button=document.createElement("button");button.className="primary";button.textContent="Add friend";
+    button.onclick=()=>sendFriendRequest(person.id,button);
+    actions.append(button);card.append(actions);results.append(card);
+  }
+}
+
+async function sendFriendRequest(userId,button){
+  button.disabled=true;
+  const {error}=await db.from("moments_friend_requests").insert({sender_id:currentUser.id,receiver_id:userId,status:"pending"});
+  if(error){
+    message("searchStatus",error.code==="23505"?"A request already exists.":error.message);
+    button.disabled=false;return;
+  }
+  button.textContent="Request sent";
+  await loadPeople();
+}
+
+async function loadPeople(){
+  await Promise.all([loadRequests(),loadFriends()]);
+}
+
+async function loadRequests(){
+  const incoming=document.getElementById("incomingRequests");
+  const outgoing=document.getElementById("outgoingRequests");
+  const badge=document.getElementById("requestBadge");
+  const {data,error}=await db.from("moments_friend_requests").select("*").eq("status","pending").or("receiver_id.eq."+currentUser.id+",sender_id.eq."+currentUser.id);
+  if(error){
+    incoming.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return;
+  }
+  incoming.innerHTML="";outgoing.innerHTML="";
+  const received=data.filter(r=>r.receiver_id===currentUser.id);
+  const sent=data.filter(r=>r.sender_id===currentUser.id);
+  badge.textContent=received.length;
+  badge.classList.toggle("hidden",received.length===0);
+  if(!received.length)incoming.innerHTML='<div class="empty">No new requests.</div>';
+  if(!sent.length)outgoing.innerHTML='<div class="empty">No sent requests.</div>';
+  for(const request of received){
+    const {data:person}=await db.from("moments_profiles").select("*").eq("id",request.sender_id).single();
+    if(!person)continue;
+    const {card}=makePeopleCard(person);
+    const actions=document.createElement("div");actions.className="people-actions";
+    const accept=document.createElement("button");accept.className="primary";accept.textContent="Accept";
+    accept.onclick=()=>respondToRequest(request.id,"accepted");
+    const decline=document.createElement("button");decline.className="secondary";decline.textContent="Decline";
+    decline.onclick=()=>respondToRequest(request.id,"declined");
+    actions.append(accept,decline);card.append(actions);incoming.append(card);
+  }
+  for(const request of sent){
+    const {data:person}=await db.from("moments_profiles").select("*").eq("id",request.receiver_id).single();
+    if(!person)continue;
+    const {card}=makePeopleCard(person);
+    const label=document.createElement("span");label.className="people-username";label.textContent="Pending";
+    card.append(label);outgoing.append(card);
+  }
+}
+
+async function respondToRequest(requestId,status){
+  const {error}=await db.from("moments_friend_requests").update({status}).eq("id",requestId);
+  if(error){alert(error.message);return;}
+  await loadPeople();
+}
+
+async function loadFriends(){
+  const list=document.getElementById("friendsList");
+  const {data,error}=await db.from("moments_friend_requests").select("*").eq("status","accepted").or("sender_id.eq."+currentUser.id+",receiver_id.eq."+currentUser.id);
+  if(error){list.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';return;}
+  list.innerHTML="";
+  if(!data.length){list.innerHTML='<div class="empty">Your friends will show up here.</div>';return;}
+  for(const relation of data){
+    const friendId=relation.sender_id===currentUser.id?relation.receiver_id:relation.sender_id;
+    const {data:person}=await db.from("moments_profiles").select("*").eq("id",friendId).single();
+    if(!person)continue;
+    const {card}=makePeopleCard(person);
+    const actions=document.createElement("div");actions.className="people-actions";
+    const chat=document.createElement("button");chat.className="primary";chat.textContent="Message";
+    chat.onclick=()=>openDirectChat(person);
+    actions.append(chat);card.append(actions);list.append(card);
+  }
+}/* PRIVATE MESSAGES AND GROUP CONVERSATIONS */
+
+async function openDirectChat(person){
+  try{
+    message("chatStatus","Opening conversation...");
+    document.getElementById("chatWindow").classList.remove("hidden");
+
+    // Look for an existing conversation shared by these two users.
+    const {data:myMemberships,error:memberError}=await db
+      .from("moments_conversation_members")
+      .select("conversation_id")
+      .eq("user_id",currentUser.id);
+
+    if(memberError)throw memberError;
+
+    let foundConversation=null;
+
+    for(const membership of (myMemberships||[])){
+      const {data:otherMember}=await db
+        .from("moments_conversation_members")
+        .select("user_id")
+        .eq("conversation_id",membership.conversation_id)
+        .eq("user_id",person.id)
+        .maybeSingle();
+
+      if(!otherMember)continue;
+
+      const {data:members}=await db
+        .from("moments_conversation_members")
+        .select("user_id")
+        .eq("conversation_id",membership.conversation_id);
+
+      if(members?.length===2){
+        foundConversation=membership.conversation_id;
+        break;
+      }
+    }
+
+    if(foundConversation){
+      await openConversation(foundConversation,person.display_name||"Private chat");
+      return;
+    }
+
+    // Create a new private conversation.
+    const {data:conversation,error}=await db
+      .from("moments_conversations")
+      .insert({
+        title:null,
+        is_group:false,
+        created_by:currentUser.id
+      })
+      .select()
+      .single();
+
+    if(error)throw error;
+
+    const {error:insertError}=await db
+      .from("moments_conversation_members")
+      .insert([
+        {conversation_id:conversation.id,user_id:currentUser.id},
+        {conversation_id:conversation.id,user_id:person.id}
+      ]);
+
+    if(insertError)throw insertError;
+
+    await loadConversations();
+    await openConversation(conversation.id,person.display_name||"Private chat");
+
+  }catch(error){
+    message("chatStatus",error.message);
+  }
+}
+
+async function createGroup(){
+  const title=prompt("What should your group be called?");
+  if(!title||!title.trim())return;
+
+  const usernames=prompt("Enter your friends' usernames separated by commas:");
+  if(!usernames||!usernames.trim())return;
+
+  const names=usernames.split(",")
+    .map(name=>name.trim().replace(/^@/,"").toLowerCase())
+    .filter(Boolean);
+
+  if(!names.length)return;
+
+  try{
+    const {data:friends,error:friendError}=await db
+      .from("moments_profiles")
+      .select("id,username,display_name")
+      .in("username",names);
+
+    if(friendError)throw friendError;
+
+    if(!friends||friends.length!==new Set(names).size){
+      alert("One or more usernames could not be found.");
+      return;
+    }
+
+    const friendIds=[...new Set(friends.map(friend=>friend.id))];
+
+    const {data:accepted,error:requestError}=await db
+      .from("moments_friend_requests")
+      .select("*")
+      .eq("status","accepted")
+      .or("sender_id.eq."+currentUser.id+",receiver_id.eq."+currentUser.id);
+
+    if(requestError)throw requestError;
+
+    const acceptedIds=(accepted||[]).map(item=>
+      item.sender_id===currentUser.id?item.receiver_id:item.sender_id
+    );
+
+    if(friendIds.some(id=>!acceptedIds.includes(id))){
+      alert("You can only add people who are already your friends.");
+      return;
+    }
+
+    const {data:conversation,error}=await db
+      .from("moments_conversations")
+      .insert({
+        title:title.trim(),
+        is_group:true,
+        created_by:currentUser.id
+      })
+      .select()
+      .single();
+
+    if(error)throw error;
+
+    const members=[
+      {conversation_id:conversation.id,user_id:currentUser.id},
+      ...friendIds.map(id=>({
+        conversation_id:conversation.id,
+        user_id:id
+      }))
+    ];
+
+    const {error:memberError}=await db
+      .from("moments_conversation_members")
+      .insert(members);
+
+    if(memberError)throw memberError;
+
+    await loadConversations();
+    await openConversation(conversation.id,title.trim());
+
+  }catch(error){
+    alert("Could not create group: "+error.message);
+  }
+}
+
+async function loadConversations(){
+  const list=document.getElementById("conversationList");
+  if(!currentUser)return;
+
+  const {data:memberships,error}=await db
+    .from("moments_conversation_members")
+    .select("conversation_id")
+    .eq("user_id",currentUser.id);
+
+  if(error){
+    list.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';
+    return;
+  }
+
+  list.innerHTML="";
+
+  if(!memberships?.length){
+    list.innerHTML='<div class="empty">No conversations yet. Message a friend or create a group.</div>';
+    return;
+  }
+
+  for(const membership of memberships){
+    const {data:conversation,error:conversationError}=await db
+      .from("moments_conversations")
+      .select("*")
+      .eq("id",membership.conversation_id)
+      .maybeSingle();
+
+    if(conversationError||!conversation)continue;
+
+    let title=conversation.title||"Private conversation";
+
+    if(!conversation.is_group){
+      const {data:members}=await db
+        .from("moments_conversation_members")
+        .select("user_id")
+        .eq("conversation_id",conversation.id);
+
+      const other=members?.find(member=>member.user_id!==currentUser.id);
+
+      if(other){
+        const {data:profile}=await db
+          .from("moments_profiles")
+          .select("display_name")
+          .eq("id",other.user_id)
+          .maybeSingle();
+
+        title=profile?.display_name||"Private chat";
+      }
+    }
+
+    const button=document.createElement("button");
+    button.className="people-card";
+    button.style.width="100%";
+    button.style.textAlign="left";
+    button.style.cursor="pointer";
+
+    const avatar=document.createElement("div");
+    avatar.className="avatar";
+    avatar.textContent=conversation.is_group?"G":"M";
+
+    const info=document.createElement("div");
+    info.className="people-info";
+
+    const name=document.createElement("div");
+    name.className="people-name";
+    name.textContent=title;
+
+    const subtitle=document.createElement("div");
+    subtitle.className="people-username";
+    subtitle.textContent=conversation.is_group?"Group conversation":"Private conversation";
+
+    info.append(name,subtitle);
+    button.append(avatar,info);
+
+    button.onclick=()=>openConversation(conversation.id,title);
+    list.append(button);
+  }
+}
+
+async function openConversation(conversationId,title){
+  activeConversation=conversationId;
+
+  document.getElementById("chatWindow").classList.remove("hidden");
+  document.getElementById("chatTitle").textContent=title;
+  document.getElementById("messagesList").innerHTML=
+    '<div class="empty">Loading messages...</div>';
+
+  if(messageSubscription){
+    await db.removeChannel(messageSubscription);
+    messageSubscription=null;
+  }
+
+  await loadMessages();
+
+  messageSubscription=db
+    .channel("messages-"+conversationId)
+    .on(
+      "postgres_changes",
+      {
+        event:"*",
+        schema:"public",
+        table:"moments_messages",
+        filter:"conversation_id=eq."+conversationId
+      },
+      ()=>loadMessages()
+    )
+    .subscribe();
+}
+
+async function loadMessages(){
+  if(!activeConversation)return;
+
+  const list=document.getElementById("messagesList");
+
+  const {data:messages,error}=await db
+    .from("moments_messages")
+    .select("*")
+    .eq("conversation_id",activeConversation)
+    .order("created_at",{ascending:true});
+
+  if(error){
+    list.innerHTML='<div class="empty">'+escapeHTML(error.message)+'</div>';
+    return;
+  }
+
+  list.innerHTML="";
+
+  if(!messages?.length){
+    list.innerHTML='<div class="empty">No messages yet. Say hello!</div>';
+    return;
+  }
+
+  for(const msg of messages){
+    const bubble=document.createElement("div");
+    bubble.className="chat-message "+
+      (msg.sender_id===currentUser.id?"mine":"theirs");
+
+    const sender=document.createElement("div");
+    sender.className="chat-meta";
+
+    if(msg.sender_id===currentUser.id){
+      sender.textContent="You";
+    }else{
+      const {data:profile}=await db
+        .from("moments_profiles")
+        .select("display_name")
+        .eq("id",msg.sender_id)
+        .maybeSingle();
+
+      sender.textContent=profile?.display_name||"Friend";
+    }
+
+    const content=document.createElement("div");
+    content.textContent=msg.content;
+
+    const time=document.createElement("div");
+    time.className="chat-time";
+    time.textContent=new Date(msg.created_at).toLocaleString();
+
+    bubble.append(sender,content,time);
+
+    if(msg.sender_id===currentUser.id){
+      const del=document.createElement("button");
+      del.textContent="Delete";
+      del.className="delete";
+      del.style.fontSize="11px";
+      del.style.border="0";
+      del.style.background="none";
+      del.style.marginTop="7px";
+      del.onclick=()=>deleteMessage(msg.id);
+      bubble.append(del);
+    }
+
+    list.append(bubble);
+  }
+
+  list.scrollTop=list.scrollHeight;
+}
+
+async function sendMessage(){
+  const input=document.getElementById("messageInput");
+  const content=input.value.trim();
+  const button=document.getElementById("sendMessageButton");
+
+  if(!activeConversation||!content)return;
+
+  button.disabled=true;
+
+  const {error}=await db
+    .from("moments_messages")
+    .insert({
+      conversation_id:activeConversation,
+      sender_id:currentUser.id,
+      content:content
+    });
+
+  button.disabled=false;
+
+  if(error){
+    message("chatStatus",error.message);
+    return;
+  }
+
+  input.value="";
+  message("chatStatus","");
+  await loadMessages();
+}
+
+async function deleteMessage(messageId){
+  if(!confirm("Delete this message?"))return;
+
+  const {error}=await db
+    .from("moments_messages")
+    .delete()
+    .eq("id",messageId)
+    .eq("sender_id",currentUser.id);
+
+  if(error){
+    alert(error.message);
+    return;
+  }
+
+  await loadMessages();
+}
+
+function closeChat(){
+  activeConversation=null;
+
+  if(messageSubscription){
+    db.removeChannel(messageSubscription);
+    messageSubscription=null;
+  }
+
+  document.getElementById("chatWindow").classList.add("hidden");
+}
+
+function showPage(page){
+  document.querySelectorAll(".page").forEach(item=>
+    item.classList.remove("active")
+  );
+
+  document.getElementById(page+"Page").classList.add("active");
+
+  document.querySelectorAll(".nav-btn").forEach(item=>
+    item.classList.remove("active")
+  );
+
+  const pages=["home","explore","create","chats","profile"];
+  const index=pages.indexOf(page);
+
+  if(index>=0){
+    document.querySelectorAll(".nav-btn")[index].classList.add("active");
+  }
+
+  if(page==="chats")loadPeople().then(loadConversations);
+  if(page==="home"||page==="explore"||page==="profile")loadPosts();
+}
+
+async function logOut(){
+  if(!confirm("Are you sure you want to log out?"))return;
+
+  if(messageSubscription){
+    await db.removeChannel(messageSubscription);
+    messageSubscription=null;
+  }
+
+  await db.auth.signOut();
+  currentUser=null;
+  currentProfile=null;
+  showAuth();
+}
+
+document.getElementById("messageInput").addEventListener("keydown",event=>{
+  if(event.key==="Enter")sendMessage();
+});
+
+document.getElementById("friendSearch").addEventListener("keydown",event=>{
+  if(event.key==="Enter")searchPeople();
+});
+
+async function initialize(){
+  try{
+    const {data:{session}}=await db.auth.getSession();
+
+    if(session){
+      await startApp();
+    }else{
+      showAuth();
+    }
+  }catch(error){
+    showAuth();
+    console.error(error);
+  }
+}
+
+initialize();
+</script>
+</body>
+</html>
