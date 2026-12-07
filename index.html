@@ -135,6 +135,15 @@ button{font:inherit;cursor:pointer}button:disabled{opacity:.55;cursor:wait}
   <div class="welcome"><h1>Your profile</h1><p>Your moments, all in one place.</p></div>
   <div class="panel">
     <div class="avatar" id="profileAvatar" style="width:65px;height:65px;font-size:24px">M</div>
+
+<label>Profile picture</label>
+<input class="field" type="file" id="avatarInput" accept="image/*">
+
+<button class="secondary" onclick="uploadProfilePicture()">
+  Change profile picture
+</button>
+
+<p class="status" id="avatarStatus"></p>
     <h2 id="profileName">My profile</h2>
     <label>Display name</label>
     <input class="field" id="nameInput" placeholder="Your display name">
