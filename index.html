@@ -176,7 +176,78 @@ let currentUser=null,currentProfile=null,isSignup=false;
 let activeConversation=null,messageSubscription=null;
 
 function message(id,text){document.getElementById(id).textContent=text}
+function renderAvatar(element, name, path) {
+  if (!element) return;
 
+  if (path) {
+    const { data } = db.storage
+      .from("moments-avatars")
+      .getPublicUrl(path);
+
+    element.style.backgroundImage = `url("${data.publicUrl}")`;
+    element.style.backgroundSize = "cover";
+    element.style.backgroundPosition = "center";
+    element.style.color = "transparent";
+    element.textContent = "";
+  } else {
+    element.style.backgroundImage = "none";
+    element.style.color = "var(--green)";
+    element.textContent = (name || "M").charAt(0).toUpperCase();
+  }
+}
+
+async function uploadProfilePicture() {
+  const file = document.getElementById("avatarInput").files[0];
+
+  if (!file) {
+    return message("avatarStatus", "Please choose a picture first.");
+  }
+
+  if (!file.type.startsWith("image/")) {
+    return message("avatarStatus", "Please choose an image.");
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    return message("avatarStatus", "Image must be smaller than 5 MB.");
+  }
+
+  const button = document.querySelector(
+    'button[onclick="uploadProfilePicture()"]'
+  );
+
+  button.disabled = true;
+  message("avatarStatus", "Uploading picture...");
+
+  try {
+    const extension = file.name.split(".").pop().toLowerCase();
+    const path = currentUser.id + "/" + crypto.randomUUID() + "." + extension;
+
+    const { error: uploadError } = await db.storage
+      .from("moments-avatars")
+      .upload(path, file, { upsert: true });
+
+    if (uploadError) throw uploadError;
+
+    const { data, error } = await db
+      .from("moments_profiles")
+      .update({ avatar_path: path })
+      .eq("id", currentUser.id)
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    currentProfile = data;
+    updateProfileDisplay();
+
+    document.getElementById("avatarInput").value = "";
+    message("avatarStatus", "Profile picture updated!");
+  } catch (error) {
+    message("avatarStatus", "Error: " + error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
 function toggleAuth(){
   isSignup=!isSignup;
   document.getElementById("authTitle").textContent=isSignup?"Create your account":"Welcome back";
