@@ -57,8 +57,28 @@ async function uploadFile(file,folder="uploads"){const ext=(file.name?.split("."
 async function createPost(){const caption=$("postCaption").value.trim(),file=$("postFile").files[0];if(!caption&&!file)return alert("Write something or choose a photo/video.");try{let path=null,type=null;if(file){path=await uploadFile(file,"posts");type=file.type.startsWith("video")?"video":"image"}const {error}=await db.from("moments_posts").insert({user_id:user.id,caption,media_url:path,media_type:type,visibility:$("postVisibility").value});if(error)throw error;$("postCaption").value="";$("postFile").value="";await loadPosts();alert("Posted!")}catch(e){alert(e.message)}}
 async function canSeePost(p){if(p.user_id===user.id)return true;if(p.visibility==="public")return true;if(p.visibility==="private")return false;if(p.visibility==="friends")return friends.some(f=>f.id===p.user_id);if(p.visibility==="close_friends"){const {data}=await db.from("moments_close_friends").select("id").eq("owner_id",p.user_id).eq("friend_id",user.id).maybeSingle();return !!data}return false}
 async function loadPosts(){const {data,error}=await db.from("moments_posts").select("*").order("created_at",{ascending:false}).limit(80);if(error){$("feed").innerHTML=`<div class="card">${esc(error.message)}</div>`;return}posts=data||[];const visible=[];for(const p of posts)if(await canSeePost(p))visible.push(p);$("feed").innerHTML=visible.map(p=>postCard(p)).join("")||'<div class="card empty">No moments yet. Share the first one.</div>';const mine=visible.filter(p=>p.user_id===user.id);$("myPosts").innerHTML=mine.map(p=>postCard(p)).join("")||'<div class="card empty">Your moments will show here.</div>';await hydrateExtras();}
-function postCard(p){const owner=profiles[p.user_id]||{},name=owner.display_name||owner.username||"Member",when=new Date(p.created_at).toLocaleString();let media=p.media_url?`<div class="post-media-wrap">${p.media_type==="video"?`<video class="post-media" controls src="${esc(publicUrlSync(p.media_url))}"></video>`:`<img class="post-media" src="${esc(publicUrlSync(p.media_url))}">`}</div>`:"";return `<article class="card" id="post-${p.id}"><div class="row">${avatar(owner)}<div class="grow"><b>${esc(name)}</b><div class="muted">@${esc(owner.username||"")} · ${esc(when)}</div></div>${p.user_id===user.id?`<button class="small-link" onclick="deletePost('${p.id}')">Delete</button>`:""}</div>${p.caption?`<p>${esc(p.caption)}</p>`:""}${media}<div class="post-actions"><button id="like-${p.id}" onclick="toggleLike('${p.id}')">♡ Like</button><button onclick="showLikes('${p.id}')">♡ <span id="count-${p.id}">0</span> likes</button><button onclick="toggleComments('${p.id}')">Comment</button><button onclick="repost('${p.id}')">↗ Repost</button><button onclick="sharePost('${p.id}')">Share</button></div><div id="comments-${p.id}" class="hidden"><div id="comment-list-${p.id}"></div><div class="row"><input id="comment-input-${p.id}" class="field" placeholder="Write a comment..."><button class="btn" onclick="addComment('${p.id}')">Send</button></div></div></article>`}
-function publicUrlSync(path){return db.storage.from("moments-media").getPublicUrl(path).data.publicUrl}
+function postCard(p){const owner=profiles[p.user_id]||{},name=owner.display_name||owner.username||"Member",when=new Date(p.created_at).toLocaleString();let media=p.media_url?`<div class="post-media-wrap">${p.media_type==="video"?`<video class="post-media" controls src="${esc(publicUrlSync(p.media_url))}"></video>`:`<img class="post-media" src="${esc(publicUrlSync(p.media_url))}">`}</div>`:"";return `<article class="card" id="post-${p.id}"><div class="row">${avatar(owner)}<div class="grow"><b>${esc(name)}</b><div class="muted">@${esc(owner.username||"")} · ${esc(when)}</div></div>${p.user_id===user.id?`<button class="small-link" onclick="deletePost('${p.id}')">Delete</button>`:""}</div>${p.caption?`<p>${esc(p.caption)}</p>`:""}${media}<div class="post-actions"><button id="like-${p.id}" onclick="toggleLike('${p.id}')">♡ Like</button><button onclick="showLikes('${p.id}')">♡ <span id="count-${p.id}">0</span> likes</button><button onclick="toggleComments('${p.id}')">Comment</button><button onclick="repost('${p.id}')">↗ Repost</button><button onclick="sharePost('${p.id}')">Share</button></div><div id="comments-${p.id}" class="hidden"><div id="comment-list-${p.id}"></div><div class="row"><input id="comment-input-${p.id}" class="field" placeholder="Write a comment..."><button class="btn" onclick="addComment('${p.id}')">Send</button></div></div></function publicUrlSync(path){
+  if(!path)return "";
+  const bucket="moments-media";
+  let value=String(path).trim();
+
+  if(/^https?:\/\//i.test(value))return value;
+
+  value=value.replace(/^\/+/, "");
+  value=value.replace(
+    new RegExp("^storage/v1/object/(?:public|sign)/"+bucket+"/"),
+    ""
+  );
+  value=value.replace(new RegExp("^"+bucket+"/"), "");
+
+  try{value=decodeURIComponent(value)}catch(e){}
+
+  const {data,error}=db.storage.from(bucket).getPublicUrl(value);
+
+  if(error)console.error("Could not create media URL:",error);
+
+  return data?.publicUrl||"";
+}
 async function loadPostExtras(id){const [{data:likes},{data:mine},{data:comments}]=await Promise.all([db.from("moments_likes").select("user_id").eq("post_id",id),db.from("moments_likes").select("user_id").eq("post_id",id).eq("user_id",user.id).maybeSingle(),db.from("moments_comments").select("*").eq("post_id",id).order("created_at")]);$("count-"+id).textContent=(likes||[]).length;$("like-"+id).classList.toggle("liked",!!mine);$("like-"+id).textContent=mine?"♥ Liked":"♡ Like";$("comment-list-"+id).innerHTML=(comments||[]).map(c=>`<div class="comment"><b>${esc(profiles[c.user_id]?.username||"User")}</b> ${esc(c.content)} ${c.user_id===user.id?`<button class="small-link" onclick="deleteComment('${c.id}','${id}')">Delete</button>`:""}</div>`).join("")}
 async function hydrateExtras(){for(const p of posts){if($("count-"+p.id))await loadPostExtras(p.id)}}
 async function toggleLike(id) {
