@@ -1823,5 +1823,555 @@ async function initialize(){
 
 initialize();
 </script>
-</body>
+</body><script>
+/* MOMENTS UPGRADE */
+(()=>{
+  const style=document.createElement("style");
+  style.textContent=`
+    .moment-tools{display:flex;gap:7px;flex-wrap:wrap;margin-top:13px;padding-top:12px;border-top:1px solid #eee}
+    .moment-tools button{border:0;border-radius:10px;background:#f1f4ef;color:#42584a;padding:9px 11px;font-size:13px}
+    .moment-tools button.active{background:#e2eee4;color:#254b3c;font-weight:700}
+    .moment-comments{margin-top:12px;padding-top:10px;border-top:1px solid #eee}
+    .moment-comment{font-size:13px;line-height:1.5;margin:9px 0;overflow-wrap:anywhere}
+    .moment-compose{display:flex;gap:7px;margin-top:10px}
+    .moment-compose input{flex:1;min-width:0;margin:0}
+    .close-friend-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee}
+    .close-friend-row input{width:18px;height:18px;accent-color:#254b3c}
+  `;
+  document.head.append(style);
+
+  const visibility=document.getElementById("visibility");
+  if(visibility){
+    [["friends","Accepted friends"],["close_friends","Close Friends only"]].forEach(([value,label])=>{
+      if(![...visibility.options].some(o=>o.value===value)){
+        const option=document.createElement("option");
+        option.value=value;
+        option.textContent=label;
+        const privateOption=[...visibility.options].find(o=>o.value==="private");
+        visibility.insertBefore(option,privateOption||null);
+      }
+    });
+  }
+
+  const friendsList=document.getElementById("friendsList");
+  if(friendsList&&!document.getElementById("manageCloseFriends")){
+    const button=document.createElement("button");
+    button.id="manageCloseFriends";
+    button.className="secondary";
+    button.style.marginTop="10px";
+    button.textContent="Manage Close Friends";
+    button.onclick=toggleCloseFriends;
+
+    const panel=document.createElement("div");
+    panel.id="closeFriendsPanel";
+    panel.className="panel hidden";
+    panel.style.marginTop="12px";
+    panel.innerHTML='<h3 style="margin-top:0">Your Close Friends</h3><p class="username-note">Only people selected here can see posts shared with Close Friends.</p><div id="closeFriendsList"></div><p class="status" id="closeFriendsStatus"></p>';
+
+    friendsList.parentElement.append(button,panel);
+  }
+
+  function setStatus(id,text){
+    const el=document.getElementById(id);
+    if(el)el.textContent=text;
+  }
+
+  async function refreshLike(postId,button){
+    const [count,own]=await Promise.all([
+      db.from("moments_likes").select("*",{count:"exact",head:true}).eq("post_id",postId),
+      db.from("moments_likes").select("post_id").eq("post_id",postId).eq("user_id",currentUser.id).maybeSingle()
+    ]);
+    if(count.error||own.error)return;
+    button.textContent=(own.data?"♥ Liked":"♡ Like")+(count.count?` · ${count.count}`:"");
+    button.classList.toggle("active",!!own.data);
+  }
+
+  async function refreshRepost(postId,button){
+    const [count,own]=await Promise.all([
+      db.from("moments_reposts").select("*",{count:"exact",head:true}).eq("post_id",postId),
+      db.from("moments_reposts").select("post_id").eq("post_id",postId).eq("user_id",currentUser.id).maybeSingle()
+    ]);
+    if(count.error||own.error)return;
+    button.textContent=(own.data?"✓ Reposted":"↻ Repost")+(count.count?` · ${count.count}`:"");
+    button.classList.toggle("active",!!own.data);
+  }
+
+  async function showComments(postId,container){
+    container.textContent="Loading comments…";
+
+    const {data,error}=await db.from("moments_comments")
+      .select("*")
+      .eq("post_id",postId)
+      .order("created_at",{ascending:true})
+      .limit(100);
+
+    if(error){
+      container.textContent=error.message;
+      return;
+    }
+
+    container.replaceChildren();
+
+    if(!data?.length){
+      container.textContent="No comments yet.";
+      return;
+    }
+
+    const ids=[...new Set(data.map(x=>x.user_id))];
+
+    const {data:profiles}=await db.from("moments_profiles")
+      .select("id,display_name")
+      .in("id",ids);
+
+    const names=new Map((profiles||[]).map(p=>[
+      p.id,p.display_name||"Moments user"
+    ]));
+
+    data.forEach(item=>{
+      const row=document.createElement("div");
+      row.className="moment-comment";
+
+      const author=document.createElement("strong");
+      author.textContent=(names.get(item.user_id)||"Moments user")+": ";
+
+      const body=document.createElement("span");
+      body.textContent=item.content;
+
+      row.append(author,body);
+
+      if(item.user_id===currentUser.id){
+        const del=document.createElement("button");
+        del.className="delete";
+        del.textContent=" · Delete";
+        del.style.cssText="border:0;background:none;font-size:12px";
+
+        del.onclick=async()=>{
+          del.disabled=true;
+          const {error}=await db.from("moments_comments")
+            .delete().eq("id",item.id);
+
+          if(error){
+            alert(error.message);
+            del.disabled=false;
+          }else{
+            await showComments(postId,container);
+          }
+        };
+
+        row.append(del);
+      }
+
+      container.append(row);
+    });
+  }
+
+  window.buildPostCard=function(post,name,mediaURL,avatarPath){
+    const card=document.createElement("article");
+    card.className="post";
+
+    const head=document.createElement("div");
+    head.className="post-head";
+
+    const avatar=document.createElement("div");
+    avatar.className="avatar";
+    renderAvatar(avatar,name,avatarPath);
+
+    const info=document.createElement("div");
+    const author=document.createElement("div");
+    const time=document.createElement("div");
+
+    author.className="post-name";
+    author.textContent=name;
+
+    time.className="post-time";
+
+    const audience={
+      public:"Public",
+      friends:"Friends",
+      close_friends:"Close Friends",
+      private:"Only me"
+    };
+
+    time.textContent=new Date(post.created_at).toLocaleString()+" · "+
+      (audience[post.visibility]||"Moment");
+
+    info.append(author,time);
+    head.append(avatar,info);
+    card.append(head);
+
+    if(post.caption){
+      const caption=document.createElement("div");
+      caption.className="post-text";
+      caption.textContent=post.caption;
+      card.append(caption);
+    }
+
+    if(mediaURL){
+      let media;
+
+      if(post.media_type?.startsWith("video/")){
+        media=document.createElement("video");
+        media.controls=true;
+        media.playsInline=true;
+      }else{
+        media=document.createElement("img");
+        media.alt="Shared moment";
+      }
+
+      media.className="post-media";
+      media.src=mediaURL;
+      card.append(media);
+    }else if(post.media_url){
+      const note=document.createElement("div");
+      note.className="empty";
+      note.textContent="Media could not be loaded.";
+      card.append(note);
+    }
+
+    const tools=document.createElement("div");
+    tools.className="moment-tools";
+
+    const like=document.createElement("button");
+    const comments=document.createElement("button");
+    const repost=document.createElement("button");
+    const share=document.createElement("button");
+
+    like.textContent="♡ Like";
+    comments.textContent="Comments";
+    repost.textContent="↻ Repost";
+    share.textContent="↗ Share";
+
+    tools.append(like,comments,repost,share);
+    card.append(tools);
+
+    const commentArea=document.createElement("div");
+    commentArea.className="moment-comments hidden";
+
+    const commentList=document.createElement("div");
+
+    const compose=document.createElement("div");
+    compose.className="moment-compose";
+
+    const input=document.createElement("input");
+    input.className="field";
+    input.placeholder="Write a comment…";
+    input.maxLength=1000;
+
+    const send=document.createElement("button");
+    send.className="primary";
+    send.textContent="Send";
+
+    compose.append(input,send);
+    commentArea.append(commentList,compose);
+    card.append(commentArea);
+
+    like.onclick=async()=>{
+      like.disabled=true;
+
+      try{
+        const {data:old,error}=await db.from("moments_likes")
+          .select("post_id")
+          .eq("post_id",post.id)
+          .eq("user_id",currentUser.id)
+          .maybeSingle();
+
+        if(error)throw error;
+
+        const result=old
+          ?await db.from("moments_likes").delete()
+            .eq("post_id",post.id).eq("user_id",currentUser.id)
+          :await db.from("moments_likes").insert({
+            post_id:post.id,
+            user_id:currentUser.id
+          });
+
+        if(result.error)throw result.error;
+
+        await refreshLike(post.id,like);
+      }catch(e){
+        alert("Like failed: "+e.message);
+      }finally{
+        like.disabled=false;
+      }
+    };
+
+    comments.onclick=async()=>{
+      commentArea.classList.toggle("hidden");
+
+      if(!commentArea.classList.contains("hidden")){
+        await showComments(post.id,commentList);
+      }
+    };
+
+    const postComment=async()=>{
+      const content=input.value.trim();
+      if(!content)return;
+
+      send.disabled=true;
+
+      try{
+        const {error}=await db.from("moments_comments").insert({
+          post_id:post.id,
+          user_id:currentUser.id,
+          content
+        });
+
+        if(error)throw error;
+
+        input.value="";
+        await showComments(post.id,commentList);
+      }catch(e){
+        alert("Comment failed: "+e.message);
+      }finally{
+        send.disabled=false;
+      }
+    };
+
+    send.onclick=postComment;
+
+    input.addEventListener("keydown",e=>{
+      if(e.key==="Enter"){
+        e.preventDefault();
+        postComment();
+      }
+    });
+
+    repost.onclick=async()=>{
+      repost.disabled=true;
+
+      try{
+        const {data:old,error}=await db.from("moments_reposts")
+          .select("post_id")
+          .eq("post_id",post.id)
+          .eq("user_id",currentUser.id)
+          .maybeSingle();
+
+        if(error)throw error;
+
+        const result=old
+          ?await db.from("moments_reposts").delete()
+            .eq("post_id",post.id).eq("user_id",currentUser.id)
+          :await db.from("moments_reposts").insert({
+            post_id:post.id,
+            user_id:currentUser.id
+          });
+
+        if(result.error)throw result.error;
+
+        await refreshRepost(post.id,repost);
+      }catch(e){
+        alert("Repost failed: "+e.message);
+      }finally{
+        repost.disabled=false;
+      }
+    };
+
+    share.onclick=async()=>{
+      const shareData={
+        title:"Moments",
+        text:post.caption||"A moment on Moments",
+        url:location.href
+      };
+
+      try{
+        if(navigator.share){
+          await navigator.share(shareData);
+        }else if(navigator.clipboard){
+          await navigator.clipboard.writeText(location.href);
+          share.textContent="✓ Copied";
+        }else{
+          alert("Sharing is not available in this browser.");
+        }
+      }catch(e){
+        if(e.name!=="AbortError")alert(e.message);
+      }
+    };
+
+    refreshLike(post.id,like);
+    refreshRepost(post.id,repost);
+
+    if(post.user_id===currentUser.id){
+      const actions=document.createElement("div");
+      actions.className="post-actions";
+
+      const label=document.createElement("span");
+      label.className="post-time";
+      label.textContent="Your post";
+
+      const del=document.createElement("button");
+      del.className="delete";
+      del.textContent="Delete";
+      del.onclick=()=>deletePost(post);
+
+      actions.append(label,del);
+      card.append(actions);
+    }
+
+    return card;
+  };
+
+  window.loadPosts=async function(){
+    const feed=document.getElementById("feed");
+    const explore=document.getElementById("exploreFeed");
+    const mine=document.getElementById("myPosts");
+
+    feed.innerHTML='<div class="empty">Loading…</div>';
+    explore.replaceChildren();
+    mine.replaceChildren();
+
+    const {data,error}=await db.from("moments_posts")
+      .select("*")
+      .order("created_at",{ascending:false});
+
+    if(error){
+      feed.textContent="Could not load posts: "+error.message;
+      return;
+    }
+
+    if(!data?.length){
+      feed.innerHTML='<div class="empty">Your first memory starts here ✦</div>';
+      explore.innerHTML='<div class="empty">No public moments yet.</div>';
+      mine.innerHTML='<div class="empty">You have not posted yet.</div>';
+      return;
+    }
+
+    const ids=[...new Set(data.map(p=>p.user_id))];
+
+    const {data:profiles,error:profileError}=await db.from("moments_profiles")
+      .select("id,display_name,avatar_path")
+      .in("id",ids);
+
+    if(profileError){
+      feed.textContent="Could not load profiles: "+profileError.message;
+      return;
+    }
+
+    const map=new Map((profiles||[]).map(p=>[p.id,p]));
+
+    for(const post of data){
+      const profile=map.get(post.user_id);
+      const name=profile?.display_name||"Moments user";
+      const avatarPath=profile?.avatar_path||null;
+
+      let url=null;
+
+      if(post.media_url){
+        const {data:signed,error:mediaError}=await db.storage
+          .from("moments-media")
+          .createSignedUrl(post.media_url,3600);
+
+        if(!mediaError)url=signed.signedUrl;
+      }
+
+      feed.append(buildPostCard(post,name,url,avatarPath));
+
+      if(post.visibility==="public"){
+        explore.append(buildPostCard(post,name,url,avatarPath));
+      }
+
+      if(post.user_id===currentUser.id){
+        mine.append(buildPostCard(post,name,url,avatarPath));
+      }
+    }
+
+    if(!explore.children.length){
+      explore.innerHTML='<div class="empty">No public moments yet.</div>';
+    }
+
+    if(!mine.children.length){
+      mine.innerHTML='<div class="empty">You have not posted yet.</div>';
+    }
+  };
+
+  async function toggleCloseFriends(){
+    const panel=document.getElementById("closeFriendsPanel");
+    panel.classList.toggle("hidden");
+
+    if(!panel.classList.contains("hidden")){
+      await loadCloseFriends();
+    }
+  }
+
+  async function loadCloseFriends(){
+    const list=document.getElementById("closeFriendsList");
+    list.replaceChildren();
+
+    setStatus("closeFriendsStatus","Loading your friends…");
+
+    try{
+      const ids=await getAcceptedFriendIds();
+
+      if(!ids.length){
+        list.textContent="Add accepted friends first.";
+        setStatus("closeFriendsStatus","");
+        return;
+      }
+
+      const [people,selected]=await Promise.all([
+        db.from("moments_profiles")
+          .select("id,display_name,username,avatar_path")
+          .in("id",ids),
+
+        db.from("moments_close_friends")
+          .select("friend_id")
+          .eq("owner_id",currentUser.id)
+      ]);
+
+      if(people.error)throw people.error;
+      if(selected.error)throw selected.error;
+
+      const chosen=new Set((selected.data||[]).map(x=>x.friend_id));
+
+      for(const person of people.data||[]){
+        const row=document.createElement("label");
+        row.className="close-friend-row";
+
+        const check=document.createElement("input");
+        check.type="checkbox";
+        check.checked=chosen.has(person.id);
+
+        const avatar=document.createElement("div");
+        avatar.className="avatar";
+        renderAvatar(avatar,person.display_name,person.avatar_path);
+
+        const name=document.createElement("div");
+        name.className="people-info";
+        name.textContent=(person.display_name||"Friend")+
+          (person.username?" · @"+person.username:"");
+
+        check.onchange=async()=>{
+          check.disabled=true;
+
+          try{
+            const result=check.checked
+              ?await db.from("moments_close_friends").insert({
+                owner_id:currentUser.id,
+                friend_id:person.id
+              })
+              :await db.from("moments_close_friends").delete()
+                .eq("owner_id",currentUser.id)
+                .eq("friend_id",person.id);
+
+            if(result.error)throw result.error;
+
+            setStatus("closeFriendsStatus","Saved.");
+          }catch(e){
+            check.checked=!check.checked;
+            setStatus("closeFriendsStatus",e.message);
+          }finally{
+            check.disabled=false;
+          }
+        };
+
+        row.append(check,avatar,name);
+        list.append(row);
+      }
+
+      setStatus("closeFriendsStatus","Choose who can see your Close Friends posts.");
+    }catch(e){
+      setStatus("closeFriendsStatus","Could not load Close Friends: "+e.message);
+    }
+  }
+})();
+</script>
 </html>
