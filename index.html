@@ -61,7 +61,34 @@ function postCard(p){const owner=profiles[p.user_id]||{},name=owner.display_name
 function publicUrlSync(path){return db.storage.from("moments-media").getPublicUrl(path).data.publicUrl}
 async function loadPostExtras(id){const [{data:likes},{data:mine},{data:comments}]=await Promise.all([db.from("moments_likes").select("user_id").eq("post_id",id),db.from("moments_likes").select("user_id").eq("post_id",id).eq("user_id",user.id).maybeSingle(),db.from("moments_comments").select("*").eq("post_id",id).order("created_at")]);$("count-"+id).textContent=(likes||[]).length;$("like-"+id).classList.toggle("liked",!!mine);$("like-"+id).textContent=mine?"♥ Liked":"♡ Like";$("comment-list-"+id).innerHTML=(comments||[]).map(c=>`<div class="comment"><b>${esc(profiles[c.user_id]?.username||"User")}</b> ${esc(c.content)} ${c.user_id===user.id?`<button class="small-link" onclick="deleteComment('${c.id}','${id}')">Delete</button>`:""}</div>`).join("")}
 async function hydrateExtras(){for(const p of posts){if($("count-"+p.id))await loadPostExtras(p.id)}}
-async function toggleLike(id){const {data}=await db.from("moments_likes").select("id").eq("post_id",id).eq("user_id",user.id).maybeSingle();const r=data?await db.from("moments_likes").delete().eq("id",data.id):await db.from("moments_likes").insert({post_id:id,user_id:user.id});if(r.error)alert(r.error.message);else loadPostExtras(id)}
+async function toggleLike(id) {
+  const { data: existing, error: checkError } = await db
+    .from("moments_likes")
+    .select("post_id")
+    .eq("post_id", id)
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (checkError) {
+    alert("Like error: " + checkError.message);
+    return;
+  }
+
+  const result = existing
+    ? await db.from("moments_likes")
+        .delete()
+        .eq("post_id", id)
+        .eq("user_id", user.id)
+    : await db.from("moments_likes")
+        .insert({ post_id: id, user_id: user.id });
+
+  if (result.error) {
+    alert("Like error: " + result.error.message);
+    return;
+  }
+
+  await loadPostExtras(id);
+}
 async function showLikes(id){const {data,error}=await db.from("moments_likes").select("user_id").eq("post_id",id);if(error)return alert(error.message);$("modalTitle").textContent="People who liked this";$("modalBody").innerHTML=(data||[]).map(x=>{const p=profiles[x.user_id]||{};return `<div class="list-item">${avatar(p)}<div><b>${esc(p.display_name||p.username||"Member")}</b><div class="muted">@${esc(p.username||"")}</div></div></div>`}).join("")||'<div class="empty">No likes yet.</div>';$("modal").classList.remove("hidden")}
 function toggleComments(id){$("comments-"+id).classList.toggle("hidden");loadPostExtras(id)}
 async function addComment(id){const input=$("comment-input-"+id),content=input.value.trim();if(!content)return;const {error}=await db.from("moments_comments").insert({post_id:id,user_id:user.id,content});if(error)alert(error.message);else{input.value="";loadPostExtras(id)}}
