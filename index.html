@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moments</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+ --forest:#183d31;--forest2:#245443;--sage:#dce9df;
+ --cream:#f6f3e9;--paper:#fffdf7;--ink:#1c3028;
+ --muted:#75857c;--line:#e4e9e1;--gold:#d7b879;
+ --shadow:0 12px 34px #071b1230
+}
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:linear-gradient(145deg,#102b22,#173c2e 55%,#214b39);
+ color:#f6f3e9;
+ font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ min-height:100vh
+}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;border:0}
+.hidden{display:none!important}
+.wrap{max-width:1040px;margin:auto;padding:18px 16px 100px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:10px 2px 18px}
+.brand{font-family:Georgia,serif;font-size:30px;color:#f6f3e9;letter-spacing:-1px}
+.brand span{color:var(--gold)}
+.card{
+ background:var(--paper);color:var(--ink);
+ border:1px solid #e6ebe3;border-radius:22px;padding:18px;
+ box-shadow:var(--shadow);margin-bottom:15px
+}
+.muted{color:var(--muted);font-size:13px}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.avatar{
+ width:43px;height:43px;border-radius:50%;object-fit:cover;
+ background:linear-gradient(135deg,#dce9df,#b8cdbd);
+ display:grid;place-items:center;color:var(--forest);font-weight:800;flex:none
+}
+.avatar.small{width:32px;height:32px}
+.avatar.big{width:76px;height:76px}
+.btn{background:var(--forest);color:white;border-radius:13px;padding:11px 15px;font-weight:700}
+.btn.secondary{background:var(--sage);color:var(--forest)}
+.btn.ghost{background:transparent;color:var(--forest);padding:8px}
+.btn.danger{background:#f8e7e3;color:#8b3d31}
+.field{
+ width:100%;padding:13px 14px;border:1px solid var(--line);
+ border-radius:13px;background:#fffefb;outline:none;color:var(--ink);margin:6px 0
+}
+.field:focus{border-color:#7eaa8c;box-shadow:0 0 0 3px #dce9df}
+.tabs{display:flex;gap:7px;overflow:auto;padding:5px 0 14px}
+.tab{padding:10px 14px;border-radius:99px;background:#e8eee7;color:#50665a;font-weight:700;white-space:nowrap}
+.tab.active{background:var(--forest);color:white}
+.stories{display:flex;gap:14px;overflow:auto;padding:5px 0 15px}
+.story{width:70px;flex:none;text-align:center;font-size:12px;color:#52675b;cursor:pointer}
+.story-ring{width:62px;height:62px;border-radius:50%;padding:3px;margin:0 auto 5px;background:linear-gradient(135deg,#c7a66a,#315e49,#a6c8a9)}
+.story-ring.seen{background:#cbd4cc}
+.story-ring img{width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid var(--paper)}
+.story-ring .avatar{width:100%;height:100%;border:3px solid var(--paper)}
+.post-media{width:100%;max-height:520px;object-fit:contain;border-radius:15px;background:#edf1eb;margin-top:12px}
+.post-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.post-actions button{background:#edf2ec;color:var(--forest);padding:8px 11px;border-radius:99px;font-weight:700;font-size:13px}
+.post-actions button.liked{background:#f7e7e4;color:#a0443a}
+.comment{padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.nav{
+ position:fixed;bottom:0;left:0;right:0;background:#102b22f2;
+ backdrop-filter:blur(14px);border-top:1px solid #315344;
+ display:flex;justify-content:center;gap:7px;
+ padding:9px 8px calc(9px + env(safe-area-inset-bottom));z-index:20
+}
+.nav button{background:transparent;color:#d5e1d8;padding:9px 13px;border-radius:13px;font-size:12px;font-weight:700}
+.nav button.active{background:var(--gold);color:var(--forest)}
+.nav span{display:block;font-size:19px;margin-bottom:2px}
+.auth{max-width:420px;margin:8vh auto;padding:25px}
+.auth h1{font-family:Georgia,serif;color:var(--forest);font-size:34px;margin:0 0 8px}
+.section-title{font-family:Georgia,serif;color:var(--forest);font-size:23px;margin:5px 0 13px}
+.profile-head{display:flex;gap:15px;align-items:center}
+.list-item{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid var(--line)}
+.list-item:last-child{border:0}
+.chat-layout{display:grid;grid-template-columns:280px 1fr;gap:14px;min-height:560px}
+.chat-list{max-height:70vh;overflow:auto}
+.chat-entry{padding:11px;border-radius:14px;display:flex;gap:10px;align-items:center;cursor:pointer}
+.chat-entry.active,.chat-entry:hover{background:#eaf0e9}
+.chat-window{display:flex;flex-direction:column;min-height:550px}
+.messages{flex:1;overflow:auto;max-height:55vh;padding:10px 2px;display:flex;flex-direction:column;gap:9px}
+.bubble{max-width:78%;padding:11px 13px;border-radius:17px;background:#edf1eb;align-self:flex-start;overflow-wrap:anywhere;color:var(--ink)}
+.bubble.mine{background:var(--forest);color:white;align-self:flex-end;border-bottom-right-radius:5px}
+.bubble small{display:block;opacity:.65;font-size:10px;margin-top:5px}
+.bubble img{max-width:220px;max-height:220px;border-radius:10px;display:block}
+.bubble audio{max-width:220px}
+.composer{display:flex;gap:7px;align-items:center;border-top:1px solid var(--line);padding-top:10px}
+.composer input{flex:1;min-width:0}
+.story-viewer{position:fixed;inset:0;background:#101c17;z-index:50;color:white;display:flex;align-items:center;justify-content:center;padding:15px}
+.story-stage{width:min(440px,100%);height:min(820px,94vh);position:relative;border-radius:20px;overflow:hidden;background:#263a30;display:flex;align-items:center;justify-content:center}
+.story-stage>img,.story-stage>video{width:100%;height:100%;object-fit:contain}
+.story-top{position:absolute;top:12px;left:12px;right:12px;z-index:2}
+.progress{height:3px;background:#ffffff66;border-radius:4px;margin-bottom:12px;overflow:hidden}
+.progress>i{display:block;height:100%;background:white;width:0}
+.story-caption{position:absolute;bottom:75px;left:15px;right:15px;text-shadow:0 1px 5px #000}
+.story-bottom{position:absolute;bottom:12px;left:12px;right:12px;display:flex;gap:8px}
+.story-bottom input{background:#ffffff20;border:1px solid #ffffff88;color:white;border-radius:99px;padding:12px;flex:1;min-width:0}
+.story-bottom input::placeholder{color:#eee}
+.modal{position:fixed;inset:0;background:#10251dcc;z-index:60;display:flex;align-items:center;justify-content:center;padding:15px}
+.modal-box{background:var(--paper);border-radius:22px;padding:20px;width:min(480px,100%);max-height:85vh;overflow:auto;color:var(--ink)}
+.small-link{color:var(--forest);font-weight:700;background:none;padding:4px}
+.empty{text-align:center;padding:30px 12px;color:var(--muted)}
+.profile-stats{display:flex;gap:25px;margin-top:16px}
+.profile-stats b{display:block;font-size:21px;color:var(--forest)}
+.profile-stats span{font-size:12px;color:var(--muted)}
+.chat-back{background:var(--sage);color:var(--forest);border-radius:12px;padding:8px 13px;font-size:20px}
+@media(max-width:700px){
+ .wrap{padding:12px 12px 95px}
+ .chat-layout{grid-template-columns:1fr}
+ .chat-list{max-height:180px;display:flex;overflow:auto}
+ .chat-entry{min-width:190px}
+ .chat-window{min-height:430px}
+ .messages{max-height:45vh}
+ .nav{gap:0}
+ .nav button{padding:8px 10px}
+ .nav span{font-size:17px}
+ .card{padding:15px}
+ .chat-layout.chat-open{display:block}
+ .chat-layout.chat-open .chat-list{display:none}
+ .chat-layout.chat-open .chat-window{
+  display:flex;position:fixed;inset:0;z-index:35;
+  border-radius:0;margin:0;min-height:100dvh;height:100dvh;
+  padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
+  background:var(--paper)
+ }
+ .chat-layout.chat-open .messages{max-height:none;flex:1}
+}
+</style>
+</head>
+<body>
+
+<div id="authView" class="wrap auth card">
+ <h1>Moments<span style="color:#b18b4d">.</span></h1>
+ <p class="muted">Your little corner of life.</p>
+ <input id="authEmail" class="field" type="email" placeholder="Email">
+ <input id="authPassword" class="field" type="password" placeholder="Password">
+ <input id="authUsername" class="field" placeholder="Username (for new accounts)">
+ <div class="row">
+  <button class="btn grow" onclick="signIn()">Log in</button>
+  <button class="btn secondary grow" onclick="signUp()">Create account</button>
+ </div>
+ <p id="authMessage" class="muted"></p>
+</div>
+
+<div id="appView" class="hidden">
+<div class="wrap">
+<header class="top">
+ <div class="brand">Moments<span>.</span></div>
+ <div class="row"><span id="topUsername" class="muted"></span><button class="btn ghost" style="color:#f6f3e9" onclick="signOut()">Log out</button></div>
+</header>
+
+<div id="page-home">
+ <div class="card">
+  <div class="row between">
+   <div class="section-title">Your circle</div>
+   <button class="small-link" onclick="openStoryComposer()">＋ Add story</button>
+  </div>
+  <div id="storiesRow" class="stories"></div>
+ </div>
+ <div class="row between">
+  <div class="section-title" style="color:#f6f3e9">Your feed</div>
+  <button class="small-link" style="color:#f6f3e9" onclick="loadPosts()">Refresh</button>
+ </div>
+ <div id="feed"></div>
+</div>
+
+<div id="page-explore" class="hidden">
+ <div class="section-title" style="color:#f6f3e9">Explore</div>
+ <input id="exploreSearch" class="field" placeholder="Search people by username..." oninput="searchPeople()">
+ <div id="exploreResults" class="card"></div>
+ <div class="section-title" style="color:#f6f3e9">Public moments</div>
+ <div id="explorePosts"></div>
+</div>
+
+<div id="page-friends" class="hidden">
+ <div class="section-title" style="color:#f6f3e9">Friends</div>
+ <input id="friendSearch" class="field" placeholder="Find people by username..." oninput="searchFriends()">
+ <div id="friendResults" class="card"></div>
+ <div class="section-title" style="color:#f6f3e9">Friend requests</div>
+ <div id="requests" class="card"></div>
+ <div class="section-title" style="color:#f6f3e9">Your friends</div>
+ <div id="friendsList" class="card"></div>
+ <div class="section-title" style="color:#f6f3e9">Close friends</div>
+ <div class="card">
+  <p class="muted">Choose which friends can see your Close Friends posts and stories.</p>
+  <div id="closeFriendsList"></div>
+ </div>
+</div>
+
+<div id="page-messages" class="hidden">
+ <div class="section-title" style="color:#f6f3e9">Messages</div>
+ <div class="chat-layout">
+  <div class="card chat-list">
+   <input id="chatSearch" class="field" placeholder="Search chats..." oninput="filterChats()">
+   <div id="chatList"></div>
+   <button class="btn secondary" style="width:100%;margin-top:8px" onclick="newGroup()">＋ New group</button>
+  </div>
+  <div class="card chat-window">
+   <div id="chatHeader" class="row"><div class="empty">Choose a conversation</div></div>
+   <div id="chatMessages" class="messages"><div class="empty">Your messages will appear here.</div></div>
+   <div id="typingLine" class="muted"></div>
+   <div class="composer">
+    <button class="btn secondary" onclick="document.getElementById('chatPhoto').click()">＋</button>
+    <input id="chatPhoto" type="file" accept="image/*" hidden onchange="sendChatPhoto(this)">
+    <button class="btn secondary" onclick="startVoice()">🎙</button>
+    <input id="chatInput" class="field" placeholder="Write a message..." onkeydown="if(event.key==='Enter')sendMessage()">
+    <button class="btn" onclick="sendMessage()">Send</button>
+   </div>
+   <div id="voiceStatus" class="muted"></div>
+  </div>
+ </div>
+</div>
+
+<div id="page-profile" class="hidden">
+ <div class="card">
+  <div class="profile-head">
+   <img id="myAvatar" class="avatar big" alt="">
+   <div class="grow">
+    <div id="myName" class="section-title"></div>
+    <div id="myHandle" class="muted"></div>
+    <button class="small-link" onclick="changeName()">Edit display name</button>
+    <button class="small-link" onclick="document.getElementById('avatarFile').click()">Change profile picture</button>
+    <input id="avatarFile" type="file" accept="image/*" hidden onchange="changeAvatar(this)">
+   </div>
+  </div>
+  <div class="profile-stats">
+   <div><b id="followerCount">0</b><span>Followers</span></div>
+   <div><b id="followingCount">0</b><span>Following</span></div>
+  </div>
+ </div>
+ <div class="card">
+  <div class="section-title">Share a moment</div>
+  <textarea id="postCaption" class="field" rows="2" placeholder="What's happening?"></textarea>
+  <div class="row">
+   <select id="postVisibility" class="field">
+    <option value="public">Public</option>
+    <option value="friends">Friends</option>
+    <option value="close_friends">Close Friends</option>
+    <option value="private">Only me</option>
+   </select>
+   <input id="postFile" type="file" accept="image/*,video/*" class="field">
+  </div>
+  <button class="btn" onclick="createPost()">Post moment</button>
+ </div>
+ <div class="section-title" style="color:#f6f3e9">My moments</div>
+ <div id="myPosts"></div>
+ <div class="section-title" style="color:#f6f3e9">Story archive</div>
+ <div id="storyArchive" class="card"></div>
+</div>
+</div>
+
+<nav class="nav">
+ <button class="active" data-page="home" onclick="showPage('home')"><span>⌂</span>Home</button>
+ <button data-page="explore" onclick="showPage('explore')"><span>⌕</span>Explore</button>
+ <button data-page="friends" onclick="showPage('friends')"><span>♧</span>Friends</button>
+ <button data-page="messages" onclick="showPage('messages')"><span>✉</span>Messages</button>
+ <button data-page="profile" onclick="showPage('profile')"><span>◉</span>Profile</button>
+</nav>
+</div>
+
+<div id="storyViewer" class="story-viewer hidden">
+ <div class="story-stage" onclick="if(event.target===this||event.target.id==='storyMedia')nextStory()">
+  <div class="story-top">
+   <div class="progress"><i id="storyProgress"></i></div>
+   <div class="row between">
+    <div id="storyOwner" class="row"></div>
+    <button class="btn ghost" style="color:white" onclick="closeStory()">✕</button>
+   </div>
+  </div>
+  <div id="storyMedia"></div>
+  <div id="storyCaption" class="story-caption"></div>
+  <div id="storyBottom" class="story-bottom">
+   <input id="storyReply" placeholder="Reply to story..." onkeydown="if(event.key==='Enter')replyToStory()">
+   <button class="btn" onclick="replyToStory()">Send</button>
+   <button class="btn secondary" onclick="reactToStory('❤️')">❤️</button>
+   <button class="btn secondary" onclick="reactToStory('😂')">😂</button>
+  </div>
+ </div>
+</div>
+
+<div id="modal" class="modal hidden" onclick="if(event.target===this)closeModal()">
+ <div class="modal-box">
+  <div class="row between">
+   <div id="modalTitle" class="section-title">Details</div>
+   <button class="btn ghost" onclick="closeModal()">✕</button>
+  </div>
+  <div id="modalBody"></div>
+ </div>
+</div>
+
+<script>
+const SUPABASE_URL="https://ehxdmlcximdudczfciuz.supabase.co";
+const SUPABASE_KEY="sb_publishable_Yzrc4y2QVOXtBzXTfvApdA_rK4xoA5u";
+const db=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let user=null,profile=null,profiles={},friends=[],posts=[];
+let activeChat=null,chatKind="direct",chatPeer=null,chatGroup=null;
+let chatRefresh=null,typingTimer=null,typingChannel=null;
+let storyItems=[],storyIndex=0,storyTimer=null,recorder=null;
+let recordChunks=[],recording=false,booting=false,bootedUser=null,realtimeStarted=false;
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const avatar=(p,size="")=>`<img class="avatar ${size}" src="${esc(p?.avatar_url||"")}" onerror="this.outerHTML='<div class=&quot;avatar ${size}&quot;>${esc((p?.display_name||p?.username||"?").slice(0,1).toUpperCase())}</div>'">`;
+
+function publicUrlSync(path){
+ if(!path)return "";
+ const bucket="moments-media";
+ let value=String(path).trim();
+ if(/^https?:\/\//i.test(value))return value;
+ value=value.replace(/^\/+/,"");
+ value=value.replace(new RegExp("^storage/v1/object/(?:public|sign)/"+bucket+"/"),"");
+ value=value.replace(new RegExp("^"+bucket+"/"),"");
+ try{value=decodeURIComponent(value)}catch(e){}
+ const {data}=db.storage.from(bucket).getPublicUrl(value);
+ return data?.publicUrl||"";
+}
+
+function showPage(p){
+ ["home","explore","friends","messages","profile"].forEach(x=>$("page-"+x).classList.toggle("hidden",x!==p));
+ document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===p));
+ if(p==="explore")loadExplore();
+ if(p==="friends")loadFriends();
+ if(p==="messages")loadChats();
+ if(p==="profile")loadProfilePage();
+}
+
+async function init(){
+ db.auth.onAuthStateChange((_event,session)=>{
+  setTimeout(()=>{
+   if(session?.user){
+    user=session.user;
+    boot().catch(e=>{$("authMessage").textContent=e.message});
+   }else{
+    user=null;profile=null;bootedUser=null;
+    $("appView").classList.add("hidden");
+    $("authView").classList.remove("hidden");
+   }
+  },0);
+ });
+ const {data,error}=await db.auth.getSession();
+ if(error){$("authMessage").textContent=error.message;return}
+ if(data.session?.user){user=data.session.user;await boot()}
+}
+
+async function signIn(){
+ const email=$("authEmail").value.trim(),password=$("authPassword").value;
+ if(!email||!password){$("authMessage").textContent="Enter your email and password.";return}
+ $("authMessage").textContent="Signing in...";
+ const {data,error}=await db.auth.signInWithPassword({email,password});
+ if(error){$("authMessage").textContent=error.message;return}
+ user=data.user;
+ await boot();
+}
+
+async function signUp(){
+ const email=$("authEmail").value.trim();
+ const password=$("authPassword").value;
+ const username=$("authUsername").value.trim().replace(/^@/,"");
+ if(!email||!password||!username){$("authMessage").textContent="Enter an email, password and username.";return}
+ if(password.length<6){$("authMessage").textContent="Password must be at least 6 characters.";return}
+ $("authMessage").textContent="Creating account...";
+ const {data,error}=await db.auth.signUp({email,password,options:{data:{username}}});
+ if(error){$("authMessage").textContent=error.message;return}
+ if(data.session&&data.user){
+  user=data.user;
+  const result=await db.from("moments_profiles").upsert({id:user.id,username,display_name:username},{onConflict:"id"});
+  if(result.error){$("authMessage").textContent=result.error.message;return}
+  await boot();
+ }else{
+  $("authMessage").textContent="Account created! Check your email to confirm, then log in.";
+ }
+}
+
+async function signOut(){
+ if(chatRefresh)clearInterval(chatRefresh);
+ await db.auth.signOut();
+ user=null;profile=null;bootedUser=null;
+ $("appView").classList.add("hidden");
+ $("authView").classList.remove("hidden");
+}
+
+async function boot(){
+ if(!user||booting||bootedUser===user.id)return;
+ booting=true;
+ try{
+  $("authView").classList.add("hidden");
+  $("appView").classList.remove("hidden");
+  let {data,error}=await db.from("moments_profiles").select("*").eq("id",user.id).maybeSingle();
+  if(error)throw error;
+  if(!data){
+   const username=user.user_metadata?.username||user.email?.split("@")[0]||"member";
+   const made=await db.from("moments_profiles").upsert({id:user.id,username,display_name:username},{onConflict:"id"}).select().single();
+   if(made.error)throw made.error;
+   data=made.data;
+  }
+  profile=data;
+  await refreshProfiles();
+  $("topUsername").textContent="@"+(profile.username||"");
+  await loadFriends();
+  await Promise.all([loadPosts(),loadStories(),loadChats()]);
+  if(!realtimeStarted){startRealtime();realtimeStarted=true}
+  bootedUser=user.id;
+ }catch(e){
+  $("appView").classList.add("hidden");
+  $("authView").classList.remove("hidden");
+  $("authMessage").textContent="Could not load Moments: "+e.message;
+ }finally{booting=false}
+}
+
+async function refreshProfiles(){
+ const {data,error}=await db.from("moments_profiles").select("*");
+ if(error)throw error;
+ profiles={};
+ (data||[]).forEach(p=>{
+  if(p.avatar_path){
+   const {data:u}=db.storage.from("moments-media").getPublicUrl(p.avatar_path);
+   p.avatar_url=u?.publicUrl||"";
+  }
+  profiles[p.id]=p;
+ });
+ profile=profiles[user.id]||profile;
+}
+
+async function uploadFile(file,folder="uploads"){
+ const ext=(file.name?.split(".").pop()||(file.type.includes("video")?"mp4":"jpg")).toLowerCase();
+ const path=`${folder}/${user.id}/${crypto.randomUUID()}.${ext}`;
+ const {error}=await db.storage.from("moments-media").upload(path,file,{upsert:false,contentType:file.type||undefined});
+ if(error)throw error;
+ return path;
+}
+
+async function createPost(){
+ const caption=$("postCaption").value.trim(),file=$("postFile").files[0];
+ if(!caption&&!file)return alert("Write something or choose a photo/video.");
+ try{
+  let path=null,type=null;
+  if(file){path=await uploadFile(file,"posts");type=file.type.startsWith("video")?"video":"image"}
+  const {error}=await db.from("moments_posts").insert({
+   user_id:user.id,caption,media_url:path,media_type:type,visibility:$("postVisibility").value
+  });
+  if(error)throw error;
+  $("postCaption").value="";$("postFile").value="";
+  await loadPosts();
+  alert("Posted!");
+ }catch(e){alert(e.message)}
+}
+
+async function canSeePost(p){
+ if(p.user_id===user.id)return true;
+ if(p.visibility==="public")return true;
+ if(p.visibility==="private")return false;
+ if(p.visibility==="friends")return friends.some(f=>f.id===p.user_id);
+ if(p.visibility==="close_friends"){
+  const {data}=await db.from("moments_close_friends").select("id").eq("owner_id",p.user_id).eq("friend_id",user.id).maybeSingle();
+  return !!data;
+ }
+ return false;
+}
+
+async function loadPosts(){
+ const {data,error}=await db.from("moments_posts").select("*").order("created_at",{ascending:false}).limit(80);
+ if(error){$("feed").innerHTML=`<div class="card">${esc(error.message)}</div>`;return}
+ posts=data||[];
+ const visible=[];
+ for(const p of posts)if(await canSeePost(p))visible.push(p);
+ $("feed").innerHTML=visible.map(p=>postCard(p)).join("")||'<div class="card empty">No moments yet. Share the first one.</div>';
+ $("myPosts").innerHTML=visible.filter(p=>p.user_id===user.id).map(p=>postCard(p)).join("")||'<div class="card empty">Your moments will show here.</div>';
+ await hydrateExtras();
+}
+
+function postCard(p){
+ const owner=profiles[p.user_id]||{};
+ const name=owner.display_name||owner.username||"Member";
+ const when=new Date(p.created_at).toLocaleString();
+ let media="";
+ if(p.media_url){
+  const url=esc(publicUrlSync(p.media_url));
+  media=p.media_type==="video"
+   ?`<video class="post-media" controls playsinline src="${url}"></video>`
+   :`<img class="post-media" src="${url}" alt="Post image" loading="lazy" onerror="this.alt='Image unavailable'">`;
+ }
+ return `<article class="card" id="post-${p.id}">
+  <div class="row">${avatar(owner)}
+   <div class="grow"><b>${esc(name)}</b><div class="muted">@${esc(owner.username||"")} · ${esc(when)}</div></div>
+   ${p.user_id===user.id?`<button class="small-link" onclick="deletePost('${p.id}')">Delete</button>`:""}
+  </div>
+  ${p.caption?`<p>${esc(p.caption)}</p>`:""}
+  ${media}
+  <div class="post-actions">
+   <button id="like-${p.id}" onclick="toggleLike('${p.id}')">♡ Like</button>
+   <button onclick="showLikes('${p.id}')">♡ <span id="count-${p.id}">0</span> likes</button>
+   <button onclick="toggleComments('${p.id}')">Comment</button>
+   <button onclick="repost('${p.id}')">↗ Repost</button>
+   <button onclick="sharePost('${p.id}')">Share</button>
+  </div>
+  <div id="comments-${p.id}" class="hidden">
+   <div id="comment-list-${p.id}"></div>
+   <div class="row"><input id="comment-input-${p.id}" class="field" placeholder="Write a comment..."><button class="btn" onclick="addComment('${p.id}')">Send</button></div>
+  </div>
+ </article>`;
+}
+
+async function loadPostExtras(id){
+ const [{data:likes},{data:mine},{data:comments}]=await Promise.all([
+  db.from("moments_likes").select("user_id").eq("post_id",id),
+  db.from("moments_likes").select("user_id").eq("post_id",id).eq("user_id",user.id).maybeSingle(),
+  db.from("moments_comments").select("*").eq("post_id",id).order("created_at")
+ ]);
+ if(!$("count-"+id))return;
+ $("count-"+id).textContent=(likes||[]).length;
+ $("like-"+id).classList.toggle("liked",!!mine);
+ $("like-"+id).textContent=mine?"♥ Liked":"♡ Like";
+ $("comment-list-"+id).innerHTML=(comments||[]).map(c=>`
+  <div class="comment"><b>${esc(profiles[c.user_id]?.username||"User")}</b> ${esc(c.content)}
+  ${c.user_id===user.id?`<button class="small-link" onclick="deleteComment('${c.id}','${id}')">Delete</button>`:""}</div>
+ `).join("");
+}
+
+async function hydrateExtras(){
+ for(const p of posts)if($("count-"+p.id))await loadPostExtras(p.id);
+}
+
+async function toggleLike(id){
+ const {data:existing,error:checkError}=await db.from("moments_likes").select("post_id").eq("post_id",id).eq("user_id",user.id).maybeSingle();
+ if(checkError){alert("Like error: "+checkError.message);return}
+ const result=existing
+  ?await db.from("moments_likes").delete().eq("post_id",id).eq("user_id",user.id)
+  :await db.from("moments_likes").insert({post_id:id,user_id:user.id});
+ if(result.error){alert("Like error: "+result.error.message);return}
+ await loadPostExtras(id);
+}
+
+async function showLikes(id){
+ const {data,error}=await db.from("moments_likes").select("user_id").eq("post_id",id);
+ if(error)return alert(error.message);
+ $("modalTitle").textContent="People who liked this";
+ $("modalBody").innerHTML=(data||[]).map(x=>{
+  const p=profiles[x.user_id]||{};
+  return `<div class="list-item">${avatar(p)}<div><b>${esc(p.display_name||p.username||"Member")}</b><div class="muted">@${esc(p.username||"")}</div></div></div>`;
+ }).join("")||'<div class="empty">No likes yet.</div>';
+ $("modal").classList.remove("hidden");
+}
+
+function toggleComments(id){$("comments-"+id).classList.toggle("hidden");loadPostExtras(id)}
+async function addComment(id){
+ const input=$("comment-input-"+id),content=input.value.trim();
+ if(!content)return;
+ const {error}=await db.from("moments_comments").insert({post_id:id,user_id:user.id,content});
+ if(error)alert(error.message);else{input.value="";loadPostExtras(id)}
+}
+async function deleteComment(cid,pid){
+ const {error}=await db.from("moments_comments").delete().eq("id",cid).eq("user_id",user.id);
+ if(error)alert(error.message);else loadPostExtras(pid);
+}
+async function deletePost(id){
+ if(!confirm("Delete this moment?"))return;
+ const {error}=await db.from("moments_posts").delete().eq("id",id).eq("user_id",user.id);
+ if(error)alert(error.message);else loadPosts();
+}
+async function repost(id){
+ const {error}=await db.from("moments_reposts").insert({post_id:id,user_id:user.id});
+ if(error)alert(error.message);else alert("Reposted to your activity.");
+}
+async function sharePost(id){
+ const url=location.href.split("#")[0]+"#post-"+id;
+ if(navigator.share)navigator.share({title:"A moment on Moments",url});
+ else{await navigator.clipboard.writeText(url);alert("Link copied.")}
+}
+
+async function loadExplore(){
+ const {data,error}=await db.from("moments_posts").select("*").eq("visibility","public").order("created_at",{ascending:false}).limit(40);
+ if(error){$("explorePosts").innerHTML=`<div class="card">${esc(error.message)}</div>`;return}
+ $("explorePosts").innerHTML=(data||[]).map(p=>postCard(p)).join("")||'<div class="card empty">Nothing public yet.</div>';
+ for(const p of data||[])loadPostExtras(p.id);
+}
+async function searchPeople(){await searchInto($("exploreSearch").value,"exploreResults")}
+async function searchFriends(){await searchInto($("friendSearch").value,"friendResults")}
+
+async function searchInto(q,target){
+ if(!q.trim()){$(target).innerHTML="";return}
+ const {data,error}=await db.from("moments_profiles").select("*").ilike("username",`%${q.trim()}%`).neq("id",user.id).limit(20);
+ if(error){$(target).innerHTML=`<div class="muted">${esc(error.message)}</div>`;return}
+ $(target).innerHTML=(data||[]).map(p=>`
+  <div class="list-item">${avatar(p)}
+   <div class="grow"><b>${esc(p.display_name||p.username)}</b><div class="muted">@${esc(p.username)}</div></div>
+   <button class="btn secondary" onclick="toggleFollow('${p.id}')">${window.followingIds?.has(p.id)?"Following":"Follow"}</button>
+   <button class="btn secondary" onclick="sendFriendRequest('${p.id}')">Add friend</button>
+  </div>
+ `).join("")||'<div class="empty">No people found.</div>';
+}
+
+async function sendFriendRequest(id){
+ const {error}=await db.from("moments_friend_requests").insert({sender_id:user.id,receiver_id:id,status:"pending"});
+ if(error)alert(error.message);else alert("Friend request sent.");
+}
+
+async function loadFriends(){
+ const {data:req,error}=await db.from("moments_friend_requests").select("*").or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`);
+ if(error){$("friendsList").innerHTML=`<div class="muted">${esc(error.message)}</div>`;return}
+ const rows=req||[];
+ const accepted=rows.filter(x=>x.status==="accepted");
+ const ids=[...new Set(accepted.map(x=>x.sender_id===user.id?x.receiver_id:x.sender_id))];
+ friends=ids.map(id=>profiles[id]).filter(Boolean);
+ $("friendsList").innerHTML=friends.map(p=>`
+  <div class="list-item">${avatar(p)}<div class="grow"><b>${esc(p.display_name||p.username)}</b><div class="muted">@${esc(p.username)}</div></div>
+  <button class="small-link" onclick="openDirect('${p.id}')">Message</button></div>
+ `).join("")||'<div class="empty">Add friends to build your circle.</div>';
+ const incoming=rows.filter(x=>x.receiver_id===user.id&&x.status==="pending");
+ $("requests").innerHTML=incoming.map(x=>{
+  const p=profiles[x.sender_id]||{};
+  return `<div class="list-item">${avatar(p)}<div class="grow"><b>${esc(p.username||"User")}</b></div>
+  <button class="btn" onclick="answerRequest('${x.id}','accepted')">Accept</button>
+  <button class="btn secondary" onclick="answerRequest('${x.id}','declined')">Decline</button></div>`;
+ }).join("")||'<div class="empty">No new requests.</div>';
+ const {data:cf}=await db.from("moments_close_friends").select("friend_id").eq("owner_id",user.id);
+ const set=new Set((cf||[]).map(x=>x.friend_id));
+ $("closeFriendsList").innerHTML=friends.map(p=>`
+  <div class="list-item">${avatar(p)}<div class="grow">${esc(p.display_name||p.username)}</div>
+  <input type="checkbox" ${set.has(p.id)?"checked":""} onchange="setCloseFriend('${p.id}',this.checked)"></div>
+ `).join("")||'<div class="muted">Add friends first.</div>';
+}
+
+async function answerRequest(id,status){
+ const {error}=await db.from("moments_friend_requests").update({status}).eq("id",id);
+ if(error)alert(error.message);else loadFriends();
+}
+async function setCloseFriend(id,checked){
+ const q=checked
+  ?db.from("moments_close_friends").upsert({owner_id:user.id,friend_id:id},{onConflict:"owner_id,friend_id"})
+  :db.from("moments_close_friends").delete().eq("owner_id",user.id).eq("friend_id",id);
+ const {error}=await q;if(error)alert(error.message);
+}
+
+async function loadProfilePage(){
+ await refreshProfiles();
+ const p=profile;
+ $("myAvatar").src=p.avatar_url||"";
+ $("myName").textContent=p.display_name||p.username;
+ $("myHandle").textContent="@"+p.username;
+ await loadStoryArchive();
+ await loadFollowStats();
+}
+
+async function changeName(){
+ const value=prompt("Choose your display name:",profile?.display_name||profile?.username||"");
+ if(value===null||!value.trim())return;
+ const {error}=await db.from("moments_profiles").update({display_name:value.trim()}).eq("id",user.id);
+ if(error)return alert(error.message);
+ await refreshProfiles();await loadProfilePage();
+}
+
+async function loadFollowStats(){
+ const [followers,following]=await Promise.all([
+  db.from("moments_follows").select("follower_id",{count:"exact",head:true}).eq("following_id",user.id),
+  db.from("moments_follows").select("following_id",{count:"exact",head:true}).eq("follower_id",user.id)
+ ]);
+ $("followerCount").textContent=followers.error?"—":followers.count??0;
+ $("followingCount").textContent=following.error?"—":following.count??0;
+ window.followingIds=new Set();
+ const mine=await db.from("moments_follows").select("following_id").eq("follower_id",user.id);
+ (mine.data||[]).forEach(x=>window.followingIds.add(x.following_id));
+}
+
+async function toggleFollow(id){
+ if(!window.followingIds)window.followingIds=new Set();
+ const already=window.followingIds.has(id);
+ const result=already
+  ?await db.from("moments_follows").delete().eq("follower_id",user.id).eq("following_id",id)
+  :await db.from("moments_follows").insert({follower_id:user.id,following_id:id});
+ if(result.error)return alert(result.error.message);
+ await loadFollowStats();
+ const a=$("exploreSearch").value,b=$("friendSearch").value;
+ if(a)await searchInto(a,"exploreResults");
+ if(b)await searchInto(b,"friendResults");
+}
+
+async function changeAvatar(input){
+ const file=input.files[0];if(!file)return;
+ try{
+  const path=await uploadFile(file,"avatars");
+  const {error}=await db.from("moments_profiles").update({avatar_path:path}).eq("id",user.id);
+  if(error)throw error;
+  await refreshProfiles();await loadProfilePage();
+ }catch(e){alert(e.message)}
+}
+
+async function loadChats(){
+ const {data:rows,error}=await db.from("moments_messages").select("*").order("created_at",{ascending:false}).limit(300);
+ if(error){$("chatList").innerHTML=`<div class="muted">${esc(error.message)}</div>`;return}
+ const msgs=rows||[],directIds=new Set();
+ msgs.forEach(m=>{
+  if(m.group_id==null){
+   const other=m.sender_id===user.id?m.receiver_id:m.sender_id;
+   if(other&&other!==user.id)directIds.add(other);
+  }
+ });
+ const {data:gm}=await db.from("moments_group_members").select("group_id").eq("user_id",user.id);
+ const groupIds=(gm||[]).map(x=>x.group_id);
+ const {data:groups}=groupIds.length?await db.from("moments_groups").select("*").in("id",groupIds):{data:[]};
+ let entries=[
+  ...Array.from(directIds).map(id=>({kind:"direct",id,profile:profiles[id],last:msgs.find(m=>m.group_id==null&&(m.sender_id===id||m.receiver_id===id))})),
+  ...(groups||[]).map(g=>({kind:"group",id:g.id,name:g.name,last:msgs.find(m=>m.group_id===g.id)}))
+ ];
+ entries.sort((a,b)=>new Date(b.last?.created_at||0)-new Date(a.last?.created_at||0));
+ window.chatEntries=entries;window.allMessages=msgs;renderChats(entries);
+}
+
+function renderChats(entries){
+ $("chatList").innerHTML=entries.map(e=>`
+  <div class="chat-entry ${activeChat===e.id?"active":""}" onclick="${e.kind==="direct"?`openDirect('${e.id}')`:`openGroup('${e.id}')`}">
+   ${e.kind==="direct"?avatar(e.profile,"small"):'<div class="avatar small">👥</div>'}
+   <div class="grow"><b>${esc(e.kind==="direct"?(e.profile?.display_name||e.profile?.username||"Member"):e.name)}</b>
+   <div class="muted">${esc(e.last?.content||"Start a conversation")}</div></div>
+  </div>
+ `).join("")||'<div class="empty">No conversations yet. Message a friend.</div>';
+}
+
+function filterChats(){
+ const q=$("chatSearch").value.toLowerCase();
+ renderChats((window.chatEntries||[]).filter(e=>(e.kind==="direct"?(e.profile?.username||""):(e.name||"")).toLowerCase().includes(q)));
+}
+
+function backChat(){
+ activeChat=null;
+ if(chatRefresh)clearInterval(chatRefresh);
+ chatRefresh=null;
+ if(typingChannel){db.removeChannel(typingChannel);typingChannel=null}
+ document.querySelector(".chat-layout")?.classList.remove("chat-open");
+ $("chatHeader").innerHTML='<div class="empty">Choose a conversation</div>';
+ $("chatMessages").innerHTML='<div class="empty">Your messages will appear here.</div>';
+ renderChats(window.chatEntries||[]);
+}
+
+async function openDirect(id){
+ activeChat=id;chatKind="direct";chatPeer=id;chatGroup=null;
+ document.querySelector(".chat-layout").classList.add("chat-open");
+ subscribeTyping();
+ const p=profiles[id]||{};
+ $("chatHeader").innerHTML=`<button class="chat-back" onclick="backChat()">‹</button>${avatar(p)}<div><b>${esc(p.display_name||p.username||"Member")}</b><div class="muted">@${esc(p.username||"")}</div></div>`;
+ renderChats(window.chatEntries||[]);
+ await loadChatMessages();
+ if(chatRefresh)clearInterval(chatRefresh);
+ chatRefresh=setInterval(loadChatMessages,4000);
+}
+
+async function openGroup(id){
+ activeChat=id;chatKind="group";chatGroup=id;chatPeer=null;
+ document.querySelector(".chat-layout").classList.add("chat-open");
+ subscribeTyping();
+ const {data:g}=await db.from("moments_groups").select("*").eq("id",id).single();
+ $("chatHeader").innerHTML=`<button class="chat-back" onclick="backChat()">‹</button><div class="avatar">👥</div><b>${esc(g?.name||"Group")}</b>`;
+ renderChats(window.chatEntries||[]);
+ await loadChatMessages();
+ if(chatRefresh)clearInterval(chatRefresh);
+ chatRefresh=setInterval(loadChatMessages,4000);
+}
+
+async function loadChatMessages(){
+ if(!activeChat)return;
+ let q=db.from("moments_messages").select("*").order("created_at",{ascending:true}).limit(150);
+ q=chatKind==="direct"
+  ?q.or(`and(sender_id.eq.${user.id},receiver_id.eq.${chatPeer}),and(sender_id.eq.${chatPeer},receiver_id.eq.${user.id})`)
+  :q.eq("group_id",chatGroup);
+ const {data,error}=await q;
+ if(error){$("chatMessages").innerHTML=`<div class="muted">${esc(error.message)}</div>`;return}
+ const arr=data||[];
+ $("chatMessages").innerHTML=arr.map(m=>{
+  const mine=m.sender_id===user.id;
+  const mediaUrl=esc(publicUrlSync(m.media_path));
+  let body=m.message_type==="image"&&m.media_path
+   ?`<img src="${mediaUrl}" alt="Message image">`
+   :m.message_type==="voice"&&m.media_path
+    ?`<audio controls src="${mediaUrl}"></audio>`
+    :esc(m.content);
+  return `<div class="bubble ${mine?"mine":""}">
+   ${chatKind==="group"&&!mine?`<b>${esc(profiles[m.sender_id]?.username||"Member")}</b><br>`:""}
+   ${body}
+   <small>${new Date(m.created_at).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}${mine&&m.seen_at?" · Seen":""}</small>
+  </div>`;
+ }).join("")||'<div class="empty">Say hello 👋</div>';
+ $("chatMessages").scrollTop=$("chatMessages").scrollHeight;
+ const unread=arr.filter(m=>m.sender_id!==user.id&&!m.seen_at);
+ if(unread.length)db.from("moments_messages").update({seen_at:new Date().toISOString()}).in("id",unread.map(m=>m.id));
+}
+
+async function sendMessage(){
+ const content=$("chatInput").value.trim();
+ if(!content||!activeChat)return;
+ const row={sender_id:user.id,receiver_id:chatKind==="direct"?chatPeer:null,group_id:chatKind==="group"?chatGroup:null,content,message_type:"text"};
+ const {error}=await db.from("moments_messages").insert(row);
+ if(error)alert(error.message);
+ else{$("chatInput").value="";await loadChatMessages();loadChats()}
+}
+
+async function sendChatPhoto(input){
+ const f=input.files[0];if(!f||!activeChat)return;
+ try{
+  const path=await uploadFile(f,"chat");
+  const {error}=await db.from("moments_messages").insert({
+   sender_id:user.id,receiver_id:chatKind==="direct"?chatPeer:null,
+   group_id:chatKind==="group"?chatGroup:null,content:"Photo",message_type:"image",media_path:path
+  });
+  if(error)throw error;
+  input.value="";await loadChatMessages();
+ }catch(e){alert(e.message)}
+}
+
+async function startVoice(){
+ if(!activeChat)return;
+ if(recording){recorder.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return alert("Voice recording is not supported in this browser.");
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  recorder=new MediaRecorder(stream);recordChunks=[];
+  recorder.ondataavailable=e=>{if(e.data.size)recordChunks.push(e.data)};
+  recorder.onstop=async()=>{
+   stream.getTracks().forEach(t=>t.stop());
+   const blob=new Blob(recordChunks,{type:recorder.mimeType||"audio/webm"});
+   try{
+    const file=new File([blob],"voice.webm",{type:blob.type});
+    const path=await uploadFile(file,"voice");
+    const {error}=await db.from("moments_messages").insert({
+     sender_id:user.id,receiver_id:chatKind==="direct"?chatPeer:null,
+     group_id:chatKind==="group"?chatGroup:null,content:"Voice message",message_type:"voice",media_path:path
+    });
+    if(error)throw error;
+    await loadChatMessages();$("voiceStatus").textContent="Voice message sent.";
+   }catch(e){alert(e.message)}
+   recording=false;
+  };
+  recorder.start();recording=true;
+  $("voiceStatus").textContent="Recording… tap 🎙 again to send";
+ }catch(e){alert("Microphone permission is needed: "+e.message)}
+}
+
+async function newGroup(){
+ const name=prompt("Group name?");
+ if(!name?.trim())return;
+ const {data:g,error}=await db.from("moments_groups").insert({name:name.trim(),created_by:user.id}).select().single();
+ if(error)return alert(error.message);
+ const chosen=prompt("Enter usernames to add, separated by commas (leave blank to create group with just you):");
+ let selected=[];
+ if(chosen)selected=chosen.split(",").map(x=>x.trim().replace("@","").toLowerCase()).map(u=>friends.find(f=>f.username?.toLowerCase()===u)?.id).filter(Boolean);
+ const members=[...new Set([user.id,...selected])].map(user_id=>({group_id:g.id,user_id}));
+ const r=await db.from("moments_group_members").insert(members);
+ if(r.error)alert(r.error.message);
+ await loadChats();openGroup(g.id);
+}
+
+async function loadStories(){
+ const {data,error}=await db.from("moments_stories").select("*").gt("expires_at",new Date().toISOString()).order("created_at");
+ if(error){$("storiesRow").innerHTML='<div class="muted">Stories could not be loaded.</div>';return}
+ storyItems=data||[];
+ const byUser={};storyItems.forEach(s=>(byUser[s.user_id]??=[]).push(s));
+ let html=`<div class="story" onclick="openStoryComposer()"><div class="story-ring"><div class="avatar">＋</div></div>Your story</div>`;
+ for(const [uid,arr] of Object.entries(byUser)){
+  const p=profiles[uid]||{};
+  html+=`<div class="story" onclick="openStorySet('${uid}')"><div class="story-ring"><img src="${esc(p.avatar_url||"")}" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 60 60%22%3E%3Crect width=%2260%22 height=%2260%22 fill=%22%23dce9df%22/%3E%3C/svg%3E'"></div>${esc(p.username||"Member")}</div>`;
+ }
+ $("storiesRow").innerHTML=html;
+}
+
+async function openStoryComposer(){
+ const input=document.createElement("input");input.type="file";input.accept="image/*,video/*";
+ input.onchange=async()=>{
+  const f=input.files[0];if(!f)return;
+  const caption=prompt("Add a caption (optional):")||"";
+  const visibility=prompt("Audience: public, friends, or close_friends","friends")||"friends";
+  try{
+   const path=await uploadFile(f,"stories");
+   const {error}=await db.from("moments_stories").insert({
+    user_id:user.id,media_path:path,media_type:f.type.startsWith("video")?"video":"image",
+    caption,visibility,expires_at:new Date(Date.now()+86400000).toISOString()
+   });
+   if(error)throw error;
+   await loadStories();alert("Story posted!");
+  }catch(e){alert(e.message)}
+ };
+ input.click();
+}
+
+function openStorySet(uid){
+ const arr=storyItems.filter(s=>s.user_id===uid);
+ if(!arr.length)return;
+ window.viewingStories=arr;storyIndex=0;showStory();
+}
+function showStory(){
+ const s=window.viewingStories?.[storyIndex];if(!s)return closeStory();
+ $("storyViewer").classList.remove("hidden");
+ const p=profiles[s.user_id]||{};
+ $("storyOwner").innerHTML=`${avatar(p,"small")}<b>${esc(p.username||"Member")}</b>`;
+ const url=esc(publicUrlSync(s.media_path));
+ $("storyMedia").innerHTML=s.media_type==="video"?`<video src="${url}" autoplay playsinline controls></video>`:`<img src="${url}">`;
+ $("storyCaption").textContent=s.caption||"";
+ $("storyProgress").style.transition="none";$("storyProgress").style.width="0";
+ requestAnimationFrame(()=>{$("storyProgress").style.transition="width 6s linear";$("storyProgress").style.width="100%"});
+ db.from("moments_story_views").upsert({story_id:s.id,user_id:user.id},{onConflict:"story_id,user_id"});
+ clearTimeout(storyTimer);storyTimer=setTimeout(nextStory,6000);
+}
+function nextStory(){storyIndex++;if(storyIndex>=(window.viewingStories||[]).length)closeStory();else showStory()}
+function closeStory(){clearTimeout(storyTimer);$("storyViewer").classList.add("hidden");$("storyMedia").innerHTML=""}
+
+async function replyToStory(){
+ const s=window.viewingStories?.[storyIndex],content=$("storyReply").value.trim();
+ if(!s||!content)return;
+ const {error}=await db.from("moments_messages").insert({
+  sender_id:user.id,receiver_id:s.user_id,content:`Reply to story: ${content}`,message_type:"text"
+ });
+ if(error)alert(error.message);else{$("storyReply").value="";alert("Reply sent in Messages.");closeStory()}
+}
+async function reactToStory(emoji){
+ const s=window.viewingStories?.[storyIndex];if(!s)return;
+ const {error}=await db.from("moments_story_reactions").upsert({story_id:s.id,user_id:user.id,emoji},{onConflict:"story_id,user_id"});
+ if(error)alert(error.message);else closeStory();
+}
+
+async function loadStoryArchive(){
+ const {data,error}=await db.from("moments_stories").select("*").eq("user_id",user.id).lte("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(100);
+ $("storyArchive").innerHTML=error
+  ?'<div class="muted">Story archive could not be loaded.</div>'
+  :(data||[]).map(s=>`<div class="list-item"><div class="grow"><b>${esc(s.caption||"Story")}</b><div class="muted">${new Date(s.created_at).toLocaleString()}</div></div><button class="small-link" onclick="showStoryViewers('${s.id}')">Viewers</button></div>`).join("")||'<div class="muted">Your expired stories will be saved here.</div>';
+}
+
+async function showStoryViewers(id){
+ const {data,error}=await db.from("moments_story_views").select("user_id,viewed_at").eq("story_id",id);
+ if(error)return alert(error.message);
+ $("modalTitle").textContent="Story viewers";
+ $("modalBody").innerHTML=(data||[]).map(x=>`
+  <div class="list-item">${avatar(profiles[x.user_id])}
+  <div>${esc(profiles[x.user_id]?.username||"Member")}<div class="muted">${new Date(x.viewed_at).toLocaleString()}</div></div></div>
+ `).join("")||'<div class="empty">No views yet.</div>';
+ $("modal").classList.remove("hidden");
+}
+function closeModal(){$("modal").classList.add("hidden")}
+
+function subscribeTyping(){
+ if(typingChannel){db.removeChannel(typingChannel);typingChannel=null}
+ if(!activeChat)return;
+ const topic=`typing-${chatKind}-${activeChat}`;
+ typingChannel=db.channel(topic).on("broadcast",{event:"typing"},({payload})=>{
+  if(payload?.user_id!==user.id){
+   $("typingLine").textContent=`${profiles[payload.user_id]?.username||"Someone"} is typing…`;
+   setTimeout(()=>$("typingLine").textContent="",1800);
+  }
+ }).subscribe();
+}
+async function broadcastTyping(){
+ if(!typingChannel||!activeChat)return;
+ await typingChannel.send({type:"broadcast",event:"typing",payload:{user_id:user.id}});
+}
+$("chatInput").addEventListener("input",()=>{
+ clearTimeout(typingTimer);broadcastTyping();typingTimer=setTimeout(()=>{},700);
+});
+
+function startRealtime(){
+ db.channel("moments-live")
+ .on("postgres_changes",{event:"*",schema:"public",table:"moments_messages"},()=>{
+  if(activeChat)loadChatMessages();loadChats();
+ })
+ .on("postgres_changes",{event:"*",schema:"public",table:"moments_stories"},loadStories)
+ .subscribe();
+}
+
+init();
+</script>
+</body>
+</html>
