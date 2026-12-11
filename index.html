@@ -644,8 +644,32 @@ async function deletePost(id){
  if(error)alert(error.message);else loadPosts();
 }
 async function repost(id){
- const {error}=await db.from("moments_reposts").insert({post_id:id,user_id:user.id});
- if(error)alert(error.message);else alert("Reposted to your activity.");
+ const {data:existing,error:checkError}=await db
+  .from("moments_reposts")
+  .select("post_id")
+  .eq("post_id",id)
+  .eq("user_id",user.id)
+  .maybeSingle();
+
+ if(checkError){
+  alert(checkError.message);
+  return;
+ }
+
+ if(existing){
+  alert("You've already reposted this moment.");
+  return;
+ }
+
+ const {error}=await db
+  .from("moments_reposts")
+  .insert({post_id:id,user_id:user.id});
+
+ if(error){
+  alert(error.message);
+ }else{
+  alert("Reposted successfully!");
+ }
 }
 
 /* SHARE A POST DIRECTLY WITH A FRIEND */
